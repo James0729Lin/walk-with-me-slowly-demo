@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>陪你慢慢走 試玩版</title>
+<meta name="claude:search" content="A playable 2.5D caregiving simulation prototype set in a cut-away dollhouse. Plan four time slots a day with care, work, rest and helper cards, watch flat sticker characters move through rooms you can rotate, answer one event a day and read a diary each night. Cozy flat-sticker art, a gentle life-sim in the style of a paper theatre.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ink:#2F3E4E;--sub:#4A5D72;--paper:#FFFFFF;--sky:#CFE8F7;--care:#E07A6E;--work:#3E7CB1;--rest:#3E9C6B;--help:#4FA3A5;--tv:#E0A526}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#2E4057;color:var(--ink);font:16px/1.5 'Noto Sans TC','Microsoft JhengHei',sans-serif;overflow:hidden;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible{outline:3px solid #F2A541;outline-offset:2px}
+#app{height:100%;display:grid;grid-template-rows:auto 1fr auto}
+/* HUD */
+.hud{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:10px 16px;background:#FFFFFF;box-shadow:0 4px 0 rgba(0,0,0,.12);z-index:5}
+.day b{display:block;font-size:20px;font-weight:900;line-height:1.1}
+.day span{font-size:12px;color:var(--sub)}
+.slots-ind{display:flex;gap:4px}
+.slots-ind i{font-style:normal;font-size:12px;font-weight:700;padding:4px 8px;border-radius:8px;background:#EEF3F8;color:#9AA6B2}
+.slots-ind i.on{background:#F2A541;color:#fff}.slots-ind i.done{background:#DCE7F2;color:#7D8794}
+.meter{display:flex;flex-direction:column;gap:2px}
+.meter small{font-size:11px;color:var(--sub)}
+.faces{display:flex;gap:1px}.faces span{width:30px;height:30px;opacity:.25;transition:opacity .4s}.faces span.on{opacity:1}
+.batt{display:flex;gap:3px;padding:3px;border:2.5px solid var(--ink);border-radius:6px;position:relative}
+.batt:after{content:"";position:absolute;right:-7px;top:6px;width:4px;height:10px;border-radius:2px;background:var(--ink)}
+.batt i{width:12px;height:16px;border-radius:2px;background:#EEF3F8;transition:background .4s}
+.wallet b{font-size:15px;font-weight:900}
+.hud .sp{flex:1}
+.toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);display:flex;gap:8px;z-index:30;pointer-events:none}
+.toast span{background:#fff;border-radius:999px;padding:4px 12px;font-weight:900;font-size:14px;box-shadow:0 3px 0 rgba(0,0,0,.15);animation:up 1.8s ease forwards}
+@keyframes up{0%{opacity:0;transform:translateY(10px)}15%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
+/* stage */
+#stage{position:relative;min-height:260px;overflow:hidden;perspective:1500px;perspective-origin:50% 38%;background:linear-gradient(#CFE8F7,#EAF5FB 60%,#9BC25B 60.2%,#86AD49);cursor:grab;touch-action:none;transition:background 1.2s}
+#stage.drag{cursor:grabbing}
+#fit{position:absolute;left:50%;top:52%;width:0;height:0;transform-style:preserve-3d}
+#cam{position:absolute;transform-style:preserve-3d;transition:transform 1s cubic-bezier(.3,.7,.3,1)}
+#cam.nodelay{transition:none}
+#house{position:absolute;transform-style:preserve-3d}
+.pl{position:absolute;left:0;top:0;transform-origin:50% 50%;backface-visibility:visible}
+.bb{position:absolute;left:0;top:0;transform-origin:50% 100%}
+.bb svg{display:block}
+.actor{transition:transform 1.1s cubic-bezier(.45,.05,.3,1),opacity .6s}
+.wall{border-radius:2px}
+.sign{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-size:13px;font-weight:900;color:#fff;background:rgba(47,62,78,.55);padding:2px 10px;border-radius:999px;white-space:nowrap}
+.deco{position:absolute}
+#tint{position:absolute;inset:0;pointer-events:none;mix-blend-mode:multiply;transition:background 1.2s}
+#glow{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity 1.2s;background:radial-gradient(circle at 30% 55%,rgba(255,214,120,.35),transparent 30%)}
+.hint{position:absolute;left:12px;bottom:10px;font-size:12px;color:#fff;background:rgba(47,62,78,.6);padding:4px 10px;border-radius:999px;pointer-events:none}
+.camctl{position:absolute;right:12px;bottom:10px;display:flex;gap:6px}
+.camctl button{width:40px;height:40px;border-radius:12px;background:#fff;font-weight:900;font-size:18px;box-shadow:0 3px 0 rgba(0,0,0,.15)}
+.emote{position:absolute;left:50%;bottom:100%;transform:translate(-50%,-6px) scale(0);transform-origin:50% 100%;width:44px;height:44px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;box-shadow:0 3px 0 rgba(0,0,0,.15);transition:transform .3s}
+.emote.show{transform:translate(-50%,-6px) scale(1)}
+.emote svg{width:28px;height:28px}
+/* tray */
+.tray{background:#FFF8EC;padding:10px 14px 12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;box-shadow:0 -4px 0 rgba(0,0,0,.08);z-index:5}
+.slots{display:flex;gap:8px}
+.slot{width:104px;height:112px;border-radius:16px;border:3px dashed #D9C7AE;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;color:#B39C7E;position:relative;background:#FFFDF8}
+.slot.filled{border-style:solid;color:#fff}
+.slot.cur{box-shadow:0 0 0 4px #F2A541}
+.slot b{font-size:13px}
+.slot .ic{width:34px;height:34px}
+.hand{display:flex;gap:10px;overflow-x:auto;padding:4px 4px 8px;scroll-snap-type:x proximity}.card{flex:none;scroll-snap-align:start}
+.card{width:118px;border-radius:14px;background:#fff;box-shadow:0 0 0 3px #fff,0 4px 0 3px rgba(0,0,0,.1);overflow:hidden;text-align:left;transition:transform .15s}
+.card:hover{transform:translateY(-3px)}
+.card[disabled]{opacity:.4;cursor:not-allowed;transform:none}
+.card .top{height:40px;display:flex;align-items:center;gap:6px;padding:0 8px;color:#fff;font-size:12px;font-weight:700}
+.card .top .ic{width:26px;height:26px}
+.card .bd{padding:6px 8px 8px}
+.card .bd b{display:block;font-size:14px;line-height:1.25}
+.card .bd small{font-size:11px;color:var(--sub)}
+.chip{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#FFF3D6;color:#B07A12;margin-top:2px}
+.go{align-self:center;padding:14px 22px;border-radius:16px;background:var(--care);color:#fff;font-weight:900;font-size:17px;box-shadow:0 4px 0 #B65A50}
+.go[disabled]{background:#C9C2B8;box-shadow:0 4px 0 #A59D92;cursor:not-allowed}
+.msg{display:none}
+/* fridge */
+.hudbtn{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:12px;background:#EEF3F8;font-weight:700;font-size:13px;flex-wrap:wrap}
+.sup{display:flex;gap:4px}.sup span{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;color:#fff}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:10px 0}
+.cal div{background:#FFF8EC;border-radius:10px;padding:6px;min-height:68px;font-size:11px}
+.cal div b{display:block;font-size:15px}
+.cal div.today{box-shadow:0 0 0 3px #F2A541}
+.cal em{display:block;font-style:normal;font-size:11px;font-weight:700;border-radius:6px;padding:1px 4px;margin-top:2px;color:#fff}
+.trs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.trs button{text-align:left;padding:10px 12px;border-radius:12px;background:#EEF3F8;font-weight:700}
+.trs button:hover{background:#3E7CB1;color:#fff}
+.trs button small{display:block;font-weight:400;font-size:12px;opacity:.8}
+.trs button[disabled]{opacity:.4;cursor:not-allowed;background:#EEF3F8;color:inherit}
+.note{font-size:12px;color:#7D8794}
+h3{font-size:16px}
+/* modals */
+.modal{position:fixed;inset:0;background:rgba(29,43,58,.5);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+.modal.open{display:flex}
+.box{background:#fff;border-radius:24px;padding:24px;max-width:640px;width:100%;box-shadow:0 0 0 6px #fff,0 10px 0 6px rgba(0,0,0,.2);max-height:92vh;overflow:auto}
+.ev{display:flex;gap:16px;align-items:flex-start}
+.ev .pt{width:96px;height:96px;flex:none;border-radius:20px;background:#DCE7F2;padding:4px}
+.ev .who{font-size:13px;font-weight:900;color:#E08E2B}
+.ev .say{font-size:19px;line-height:1.6;margin:2px 0 4px}
+.ev .note{font-size:12px;color:#7D8794}
+.choices{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.choices button{text-align:left;padding:14px 16px;border-radius:14px;background:#EEF3F8;font-weight:700;font-size:16px}
+.choices button:hover{background:#3E7CB1;color:#fff}
+.choices small{display:block;font-weight:400;font-size:12px;opacity:.75}
+.diary{background:#FFFBF0;background-image:repeating-linear-gradient(#FFFBF0 0 33px,#E8DFC8 33px 34px);border-radius:16px;padding:20px 22px 20px 48px;position:relative;font-size:17px;line-height:34px;color:#4A3A33;min-height:240px}
+.diary:before{content:"";position:absolute;left:28px;top:0;bottom:0;width:2px;background:#F2B8B0}
+.diary .dt{font-size:13px;font-weight:700;color:#B07A12}
+.diary .mem{color:#3E7CB1}
+.diary .soft{color:#B9A88A}
+.row{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+.btn{padding:12px 20px;border-radius:14px;background:var(--work);color:#fff;font-weight:900}
+.btn.alt{background:#EEF3F8;color:var(--ink)}
+h2{margin:0 0 6px;font-size:28px;line-height:1.15;font-weight:900}
+.lead{color:var(--sub);margin:0 0 12px}
+.intro-art{display:flex;justify-content:center;gap:0;height:150px;margin:6px 0 10px}
+.intro-art div{height:150px;width:120px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:12px 0}
+.sum div{background:#EEF3F8;border-radius:14px;padding:10px}
+.sum b{display:block;font-size:22px}
+.sum small{color:var(--sub);font-size:12px}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:#fff;background:#3E7CB1;border-radius:999px;padding:2px 10px;margin-bottom:8px}
+@media(max-width:900px){.tray{grid-template-columns:minmax(0,1fr) auto}.hand{grid-column:1/-1;grid-row:2}.slot{width:76px;height:92px;font-size:11px}.slot .ic{width:26px;height:26px}.hud{gap:10px;padding:8px 12px}.faces span{width:22px;height:22px}.day b{font-size:17px}}
+@media(prefers-reduced-motion:reduce){#cam,.actor,.card,.emote{transition:none!important}.toast span{animation-duration:.01s}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="hud">
+    <div class="day"><b id="dayT">第 1 天</b><span id="dayS">排好今天的行程</span></div>
+    <div class="slots-ind" id="slotInd"></div>
+    <div class="meter"><small>阿公的笑臉</small><div class="faces" id="faces"></div></div>
+    <div class="meter"><small>你的電量</small><div class="batt" id="batt"></div></div>
+    <div class="meter wallet"><small>錢包</small><b id="wallet">足夠</b></div>
+    <div class="meter"><small>阿公今天</small><b id="moodT" style="font-size:14px">普通</b></div>
+    <div class="sp"></div>
+    <button class="hudbtn" id="fridgeBtn" aria-label="打開冰箱行事曆"><span>冰箱行事曆</span><span class="sup" id="sup"></span></button>
+    <div class="meter"><small>居服員</small><b id="helpT" style="font-size:14px">還沒申請</b></div>
+  </header>
+  <main id="stage" aria-label="娃娃屋場景，可拖曳轉動">
+    <div id="fit"><div id="cam"><div id="house"></div></div></div>
+    <div id="tint"></div><div id="glow"></div>
+    <div class="hint">拖曳轉動娃娃屋・滾輪縮放</div>
+    <div class="camctl"><button id="zin" aria-label="拉近">＋</button><button id="zout" aria-label="拉遠">－</button><button id="zreset" aria-label="重設視角">⟲</button></div>
+  </main>
+  <section class="tray">
+    <div class="slots" id="slots"></div>
+    <div class="hand" id="hand"></div>
+    <p class="msg" id="msg"></p>
+    <button class="go" id="go" disabled>開始這一天</button>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<div class="modal open" id="intro"><div class="box">
+  <span class="tag">灰盒試玩・阿公＋車禍傷後＋女婿</span>
+  <h2>陪你慢慢走</h2>
+  <p class="lead">車禍後三個月，阿公出院回家了，從此要坐輪椅。你是他的女婿，住得最近，照顧的事自然落到你身上。</p>
+  <div class="intro-art"><div id="introAg"></div><div id="introHero"></div><div id="introCat" style="width:80px"></div></div>
+  <p style="margin:0;font-size:15px">每天早上，從下方的卡片排好 4 個時段：照顧、上班、休息，或找幫手。電量用完會病倒；錢包見底，日子也不好過。試玩共 14 天：東西會用完，記得看右上角的冰箱行事曆；第 8 天起要自己掛號、安排交通陪阿公回診。</p>
+  <div class="row"><button class="btn" id="start">開始第 1 天</button></div>
+</div></div>
+<div class="modal" id="evm"><div class="box" id="evbox"></div></div>
+<div class="modal" id="dim"><div class="box" id="dibox"></div></div>
+<div class="modal" id="endm"><div class="box" id="endbox"></div></div>
+<div class="modal" id="frm"><div class="box" id="frbox"></div></div>
+
+<script>
+{
+const A = {"hero0": "<svg viewBox=\"0 0 320 400\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"女婿，電量 5 格\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_hero0\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_hero0)\"><rect x=\"116\" y=\"304\" width=\"88\" height=\"52\" rx=\"14\" fill=\"#2F3E4E\"/><rect x=\"110\" y=\"350\" width=\"46\" height=\"18\" rx=\"9\" fill=\"#3B2A20\"/><rect x=\"164\" y=\"350\" width=\"46\" height=\"18\" rx=\"9\" fill=\"#3B2A20\"/><rect x=\"84\" y=\"222\" width=\"30\" height=\"72\" rx=\"15\" fill=\"#DCE9F5\" transform=\"rotate(8 99 258)\"/><rect x=\"206\" y=\"222\" width=\"30\" height=\"72\" rx=\"15\" fill=\"#DCE9F5\" transform=\"rotate(-8 221 258)\"/><rect x=\"100\" y=\"208\" width=\"120\" height=\"116\" rx=\"34\" fill=\"#DCE9F5\"/><path d=\"M136 210 L160 236 L184 210 Z\" fill=\"#FFFFFF\"/><path d=\"M142 214 L156 260 M178 214 L164 260\" fill=\"none\" stroke=\"#3E7CB1\" stroke-width=\"4\" stroke-linecap=\"round\"/><rect x=\"147\" y=\"258\" width=\"26\" height=\"32\" rx=\"5\" fill=\"#F2A541\"/><rect x=\"152\" y=\"264\" width=\"16\" height=\"6\" rx=\"3\" fill=\"#FFFFFF\"/><circle cx=\"92\" cy=\"296\" r=\"12\" fill=\"#F2C29B\"/><circle cx=\"228\" cy=\"296\" r=\"12\" fill=\"#F2C29B\"/><g><circle cx=\"82\" cy=\"148\" r=\"16\" fill=\"#F2C29B\"/><circle cx=\"238\" cy=\"148\" r=\"16\" fill=\"#F2C29B\"/><rect x=\"84\" y=\"62\" width=\"152\" height=\"150\" rx=\"64\" fill=\"#F2C29B\"/><path d=\"M80 128 C76 44 244 44 240 128 C230 100 204 88 172 92 C148 95 118 104 80 128 Z\" fill=\"#2B2F3A\"/><rect x=\"80\" y=\"108\" width=\"13\" height=\"34\" rx=\"6.5\" fill=\"#2B2F3A\"/><rect x=\"227\" y=\"108\" width=\"13\" height=\"34\" rx=\"6.5\" fill=\"#2B2F3A\"/><rect x=\"112\" y=\"128\" width=\"30\" height=\"7\" rx=\"3.5\" fill=\"#2B2F3A\"/><rect x=\"178\" y=\"128\" width=\"30\" height=\"7\" rx=\"3.5\" fill=\"#2B2F3A\"/><ellipse cx=\"127\" cy=\"153\" rx=\"5.5\" ry=\"7.5\" fill=\"#2F3E4E\"/><ellipse cx=\"193\" cy=\"153\" rx=\"5.5\" ry=\"7.5\" fill=\"#2F3E4E\"/><circle cx=\"129\" cy=\"150\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"195\" cy=\"150\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"104\" cy=\"180\" r=\"10\" fill=\"#F4978E\" fill-opacity=\"0.75\"/><circle cx=\"216\" cy=\"180\" r=\"10\" fill=\"#F4978E\" fill-opacity=\"0.75\"/><path d=\"M148 184 Q160 198 172 184 Z\" fill=\"#2F3E4E\"/></g></g></svg>", "hero1": "<svg viewBox=\"0 0 320 400\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"女婿，電量 4 格\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_hero1\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_hero1)\"><rect x=\"116\" y=\"304\" width=\"88\" height=\"52\" rx=\"14\" fill=\"#2F3E4E\"/><rect x=\"110\" y=\"350\" width=\"46\" height=\"18\" rx=\"9\" fill=\"#3B2A20\"/><rect x=\"164\" y=\"350\" width=\"46\" height=\"18\" rx=\"9\" fill=\"#3B2A20\"/><rect x=\"84\" y=\"222\" width=\"30\" height=\"72\" rx=\"15\" fill=\"#DCE9F5\" transform=\"rotate(8 99 258)\"/><rect x=\"206\" y=\"222\" width=\"30\" height=\"72\" rx=\"15\" fill=\"#DCE9F5\" transform=\"rotate(-8 221 258)\"/><rect x=\"100\" y=\"208\" width=\"120\" height=\"116\" rx=\"34\" fill=\"#DCE9F5\"/><path d=\"M136 210 L160 236 L184 210 Z\" fill=\"#FFFFFF\"/><path d=\"M142 214 L156 260 M178 214 L164 260\" fill=\"none\" stroke=\"#3E7CB1\" stroke-width=\"4\" stroke-linecap=\"round\"/><rect x=\"147\" y=\"258\" width=\"26\" height=\"32\" rx=\"5\" fill=\"#F2A541\"/><rect x=\"152\" y=\"264\" width=\"16\" height=\"6\" rx=\"3\" fill=\"#FFFFFF\"/><path d=\"M118 262 l14 8 M196 280 l12 -6\" stroke=\"#000\" stroke-opacity=\"0.15\" stroke-width=\"3\" stroke-linecap=\"round\"/><circle cx=\"92\" cy=\"296\" r=\"12\" fill=\"#F2C29B\"/><circle cx=\"228\" cy=\"296\" r=\"12\" fill=\"#F2C29B\"/><g><circle cx=\"82\" cy=\"148\" r=\"16\" fill=\"#F2C29B\"/><circle cx=\"238\" cy=\"148\" r=\"16\" fill=\"#F2C29B\"/><g fill=\"#2B2F3A\"><path d=\"M146 64 L154 46 L166 62 Z\"/></g><rect x=\"84\" y=\"62\" width=\"152\" height=\"150\" rx=\"64\" fill=\"#F2C29B\"/><path d=\"M80 128 C76 44 244 44 240 128 C230 100 204 88 172 92 C148 95 118 104 80 128 Z\" fill=\"#2B2F3A\"/><rect x=\"80\" y=\"108\" width=\"13\" height=\"34\" rx=\"6.5\" fill=\"#2B2F3A\"/><rect x=\"227\" y=\"108\" width=\"13\" height=\"34\" rx=\"6.5\" fill=\"#2B2F3A\"/><rect x=\"112\" y=\"128\" width=\"30\" height=\"7\" rx=\"3.5\" fill=\"#2B2F3A\"/><rect x=\"178\" y=\"128\" width=\"30\" height=\"7\" rx=\"3.5\" fill=\"#2B2F3A\"/><ellipse cx=\"127\" cy=\"153\" rx=\"5.5\" ry=\"6.5\" fill=\"#2F3E4E\"/><ellipse cx=\"193\" cy=\"153\" rx=\"5.5\" ry=\"6.5\" fill=\"#2F3E4E\"/><circle cx=\"129\" cy=\"150\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"195\" cy=\"150\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"104\" cy=\"180\" r=\"10\" fill=\"#F4978E\" fill-opacity=\"0.5\"/><circle cx=\"216\" cy=\"180\" r=\"10\" fill=\"#F4978E\" fill-opacity=\"0.5\"/><path d=\"M150 187 Q160 194 170 187\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/></g></g></svg>", "hero2": "<svg viewBox=\"0 0 320 400\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"女婿，電量 3 格\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_hero2\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_hero2)\"><rect x=\"116\" y=\"304\" width=\"88\" height=\"52\" rx=\"14\" fill=\"#2F3E4E\"/><rect x=\"110\" y=\"350\" width=\"46\" height=\"18\" rx=\"9\" fill=\"#3B2A20\"/><rect x=\"164\" y=\"350\" width=\"46\" height=\"18\" rx=\"9\" fill=\"#3B2A20\"/><rect x=\"84\" y=\"222\" width=\"30\" height=\"72\" rx=\"15\" fill=\"#DCE9F5\" transform=\"rotate(8 99 258)\"/><rect x=\"206\" y=\"222\" width=\"30\" height=\"72\" rx=\"15\" fill=\"#DCE9F5\" transform=\"rotate(-8 221 258)\"/><rect x=\"100\" y=\"208\" width=\"120\" height=\"116\" rx=\"34\" fill=\"#DCE9F5\"/><path d=\"M136 210 L160 236 L184 210 Z\" fill=\"#FFFFFF\"/><path d=\"M118 262 l14 8 M196 280 l12 -6\" stroke=\"#000\" stroke-opacity=\"0.15\" stroke-width=\"3\" stroke-linecap=\"round\"/><circle cx=\"92\" cy=\"296\" r=\"12\" fill=\"#F2C29B\"/><circle cx=\"228\" cy=\"296\" r=\"12\" fill=\"#F2C29B\"/><g><circle cx=\"82\" cy=\"148\" r=\"16\" fill=\"#F2C29B\"/><circle cx=\"238\" cy=\"148\" r=\"16\" fill=\"#F2C29B\"/><g fill=\"#2B2F3A\"><path d=\"M146 64 L154 46 L166 62 Z\"/><path d=\"M190 66 L204 52 L206 72 Z\"/></g><rect x=\"84\" y=\"62\" width=\"152\" height=\"150\" rx=\"64\" fill=\"#F2C29B\"/><path d=\"M80 128 C76 44 244 44 240 128 C230 100 204 88 172 92 C148 95 118 104 80 128 Z\" fill=\"#2B2F3A\"/><rect x=\"80\" y=\"108\" width=\"13\" height=\"34\" rx=\"6.5\" fill=\"#2B2F3A\"/><rect x=\"227\" y=\"108\" width=\"13\" height=\"34\" rx=\"6.5\" fill=\"#2B2F3A\"/><path d=\"M112 135 L142 130 M178 130 L208 135\" fill=\"none\" stroke=\"#2B2F3A\" stroke-width=\"7\" stroke-linecap=\"round\"/><ellipse cx=\"127\" cy=\"155\" rx=\"5.5\" ry=\"5\" fill=\"#2F3E4E\"/><ellipse cx=\"193\" cy=\"155\" rx=\"5.5\" ry=\"5\" fill=\"#2F3E4E\"/><path d=\"M118 151 L136 151 M184 151 L202 151\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/><path d=\"M116 167 Q127 172 138 167 M182 167 Q193 172 204 167\" fill=\"none\" stroke=\"#D49A82\" stroke-width=\"3\" stroke-linecap=\"round\"/><circle cx=\"104\" cy=\"180\" r=\"10\" fill=\"#F4978E\" fill-opacity=\"0.25\"/><circle cx=\"216\" cy=\"180\" r=\"10\" fill=\"#F4978E\" fill-opacity=\"0.25\"/><path d=\"M150 190 L170 190\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/></g></g></svg>", "hero3": "<svg viewBox=\"0 0 320 400\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"女婿，電量 2 格\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_hero3\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_hero3)\"><rect x=\"116\" y=\"304\" width=\"88\" height=\"52\" rx=\"14\" fill=\"#6B7785\"/><rect x=\"108\" y=\"354\" width=\"48\" height=\"12\" rx=\"6\" fill=\"#4A8B6F\"/><rect x=\"164\" y=\"354\" width=\"48\" height=\"12\" rx=\"6\" fill=\"#4A8B6F\"/><rect x=\"84\" y=\"222\" width=\"30\" height=\"72\" rx=\"15\" fill=\"#8FA7B8\" transform=\"rotate(8 99 258)\"/><rect x=\"206\" y=\"222\" width=\"30\" height=\"72\" rx=\"15\" fill=\"#8FA7B8\" transform=\"rotate(-8 221 258)\"/><rect x=\"100\" y=\"208\" width=\"120\" height=\"116\" rx=\"34\" fill=\"#8FA7B8\"/><path d=\"M142 210 Q160 226 178 210 Z\" fill=\"#F2C29B\"/><circle cx=\"92\" cy=\"296\" r=\"12\" fill=\"#F2C29B\"/><circle cx=\"228\" cy=\"296\" r=\"12\" fill=\"#F2C29B\"/><g><circle cx=\"82\" cy=\"148\" r=\"16\" fill=\"#F2C29B\"/><circle cx=\"238\" cy=\"148\" r=\"16\" fill=\"#F2C29B\"/><g fill=\"#2B2F3A\"><path d=\"M146 64 L154 46 L166 62 Z\"/><path d=\"M190 66 L204 52 L206 72 Z\"/><path d=\"M108 80 L112 60 L126 74 Z\"/></g><rect x=\"84\" y=\"62\" width=\"152\" height=\"150\" rx=\"64\" fill=\"#F2C29B\"/><path d=\"M80 128 C76 44 244 44 240 128 C230 100 204 88 172 92 C148 95 118 104 80 128 Z\" fill=\"#2B2F3A\"/><rect x=\"80\" y=\"108\" width=\"13\" height=\"34\" rx=\"6.5\" fill=\"#2B2F3A\"/><rect x=\"227\" y=\"108\" width=\"13\" height=\"34\" rx=\"6.5\" fill=\"#2B2F3A\"/><path d=\"M112 135 L142 130 M178 130 L208 135\" fill=\"none\" stroke=\"#2B2F3A\" stroke-width=\"7\" stroke-linecap=\"round\"/><path d=\"M116 153 L138 153 M182 153 L204 153\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"5\" stroke-linecap=\"round\"/><path d=\"M120 155 Q127 161 134 155 Z M186 155 Q193 161 200 155 Z\" fill=\"#2F3E4E\"/><path d=\"M114 167 Q127 175 140 167 M180 167 Q193 175 206 167\" fill=\"none\" stroke=\"#A9786A\" stroke-width=\"3.5\" stroke-linecap=\"round\"/><path d=\"M150 193 Q160 187 170 193\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/><circle cx=\"140\" cy=\"201\" r=\"1.8\" fill=\"#6B5A50\"/><circle cx=\"150\" cy=\"205\" r=\"1.8\" fill=\"#6B5A50\"/><circle cx=\"160\" cy=\"207\" r=\"1.8\" fill=\"#6B5A50\"/><circle cx=\"170\" cy=\"205\" r=\"1.8\" fill=\"#6B5A50\"/><circle cx=\"180\" cy=\"201\" r=\"1.8\" fill=\"#6B5A50\"/></g></g><path d=\"M250 112 q-7 10 0 14 q7 -4 0 -14z\" fill=\"#8EC5F0\"/></svg>", "hero4": "<svg viewBox=\"0 0 320 400\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"女婿，電量 1 格\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_hero4\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_hero4)\"><rect x=\"116\" y=\"304\" width=\"88\" height=\"52\" rx=\"14\" fill=\"#6B7785\"/><rect x=\"108\" y=\"354\" width=\"48\" height=\"12\" rx=\"6\" fill=\"#4A8B6F\"/><rect x=\"164\" y=\"354\" width=\"48\" height=\"12\" rx=\"6\" fill=\"#4A8B6F\"/><rect x=\"84\" y=\"222\" width=\"30\" height=\"72\" rx=\"15\" fill=\"#8FA7B8\" transform=\"rotate(8 99 258)\"/><rect x=\"204\" y=\"222\" width=\"30\" height=\"62\" rx=\"15\" fill=\"#8FA7B8\" transform=\"rotate(-52 219 253)\"/><rect x=\"100\" y=\"208\" width=\"120\" height=\"116\" rx=\"34\" fill=\"#8FA7B8\"/><path d=\"M142 210 Q160 226 178 210 Z\" fill=\"#F2C29B\"/><ellipse cx=\"136\" cy=\"282\" rx=\"9\" ry=\"6\" fill=\"#000\" fill-opacity=\"0.12\"/><circle cx=\"92\" cy=\"296\" r=\"12\" fill=\"#F2C29B\"/><rect x=\"226\" y=\"236\" width=\"28\" height=\"32\" rx=\"6\" fill=\"#F2A541\"/><path d=\"M254 244 q10 0 10 8 q0 8 -10 8\" fill=\"none\" stroke=\"#F2A541\" stroke-width=\"5\"/><circle cx=\"228\" cy=\"254\" r=\"12\" fill=\"#F2C29B\"/><g transform=\"rotate(-6 160 140)\"><circle cx=\"82\" cy=\"148\" r=\"16\" fill=\"#F2C29B\"/><circle cx=\"238\" cy=\"148\" r=\"16\" fill=\"#F2C29B\"/><g fill=\"#2B2F3A\"><path d=\"M146 64 L154 46 L166 62 Z\"/><path d=\"M190 66 L204 52 L206 72 Z\"/><path d=\"M108 80 L112 60 L126 74 Z\"/><path d=\"M224 92 L240 84 L234 102 Z\"/></g><rect x=\"84\" y=\"62\" width=\"152\" height=\"150\" rx=\"64\" fill=\"#F2C29B\"/><path d=\"M80 128 C76 44 244 44 240 128 C230 100 204 88 172 92 C148 95 118 104 80 128 Z\" fill=\"#2B2F3A\"/><rect x=\"80\" y=\"108\" width=\"13\" height=\"34\" rx=\"6.5\" fill=\"#2B2F3A\"/><rect x=\"227\" y=\"108\" width=\"13\" height=\"34\" rx=\"6.5\" fill=\"#2B2F3A\"/><path d=\"M112 135 L142 130 M178 130 L208 135\" fill=\"none\" stroke=\"#2B2F3A\" stroke-width=\"7\" stroke-linecap=\"round\"/><path d=\"M116 153 L138 153 M182 153 L204 153\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"5\" stroke-linecap=\"round\"/><path d=\"M120 155 Q127 161 134 155 Z M186 155 Q193 161 200 155 Z\" fill=\"#2F3E4E\"/><path d=\"M114 167 Q127 175 140 167 M180 167 Q193 175 206 167\" fill=\"none\" stroke=\"#A9786A\" stroke-width=\"4.5\" stroke-linecap=\"round\"/><rect x=\"148\" y=\"189\" width=\"24\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><circle cx=\"132\" cy=\"194\" r=\"1.8\" fill=\"#6B5A50\"/><circle cx=\"140\" cy=\"201\" r=\"1.8\" fill=\"#6B5A50\"/><circle cx=\"150\" cy=\"205\" r=\"1.8\" fill=\"#6B5A50\"/><circle cx=\"160\" cy=\"207\" r=\"1.8\" fill=\"#6B5A50\"/><circle cx=\"170\" cy=\"205\" r=\"1.8\" fill=\"#6B5A50\"/><circle cx=\"180\" cy=\"201\" r=\"1.8\" fill=\"#6B5A50\"/><circle cx=\"188\" cy=\"194\" r=\"1.8\" fill=\"#6B5A50\"/><circle cx=\"144\" cy=\"198\" r=\"1.8\" fill=\"#6B5A50\"/><circle cx=\"176\" cy=\"198\" r=\"1.8\" fill=\"#6B5A50\"/></g></g><path d=\"M234 252 q-4 -10 2 -18 M244 250 q-4 -12 2 -20\" fill=\"none\" stroke=\"#B9C3CE\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M250 112 q-7 10 0 14 q7 -4 0 -14z\" fill=\"#8EC5F0\"/></svg>", "ag_happy": "<svg viewBox=\"0 0 320 410\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_ag_happy\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_ag_happy)\"><g transform=\"translate(0 -4)\"><rect x=\"90\" y=\"196\" width=\"140\" height=\"120\" rx=\"18\" fill=\"#5C6B7A\"/><path d=\"M100 200 L100 172 Q100 162 88 162 M220 200 L220 172 Q220 162 232 162\" fill=\"none\" stroke=\"#4A5866\" stroke-width=\"9\" stroke-linecap=\"round\"/><ellipse cx=\"74\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"74\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><ellipse cx=\"246\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"246\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><circle cx=\"122\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><circle cx=\"198\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><rect x=\"110\" y=\"300\" width=\"100\" height=\"44\" rx=\"16\" fill=\"#2F3E4E\"/><rect x=\"116\" y=\"336\" width=\"34\" height=\"46\" rx=\"12\" fill=\"#2F3E4E\"/><rect x=\"118\" y=\"378\" width=\"32\" height=\"14\" rx=\"7\" fill=\"#8C5A3C\"/><rect x=\"166\" y=\"330\" width=\"40\" height=\"62\" rx=\"12\" fill=\"#FFFFFF\"/><path d=\"M170 346 L202 346 M170 362 L202 362\" stroke=\"#DCE3EA\" stroke-width=\"3\"/><rect x=\"104\" y=\"392\" width=\"112\" height=\"8\" rx=\"4\" fill=\"#4A5866\"/><rect x=\"98\" y=\"214\" width=\"124\" height=\"104\" rx=\"38\" fill=\"#3E7CB1\"/><rect x=\"76\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"204\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"88\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><rect x=\"202\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><circle cx=\"104\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><circle cx=\"216\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><path d=\"M140 216 L160 246 L180 216 Z\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"266\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"288\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><rect x=\"114\" y=\"136\" width=\"30\" height=\"8\" rx=\"4\" fill=\"#B9C3CE\"/><rect x=\"176\" y=\"136\" width=\"30\" height=\"8\" rx=\"4\" fill=\"#B9C3CE\"/><path d=\"M118 174 Q127 164 136 174 M184 174 Q193 164 202 174\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"5\" stroke-linecap=\"round\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><circle cx=\"100\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><circle cx=\"220\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><path d=\"M148 214 Q160 228 172 214 Z\" fill=\"#2F3E4E\"/></g></g></svg>", "face_happy": "<svg viewBox=\"50 26 248 248\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"表情\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_face_happy\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"5\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feMerge><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_face_happy)\"><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><rect x=\"114\" y=\"136\" width=\"30\" height=\"8\" rx=\"4\" fill=\"#B9C3CE\"/><rect x=\"176\" y=\"136\" width=\"30\" height=\"8\" rx=\"4\" fill=\"#B9C3CE\"/><path d=\"M118 174 Q127 164 136 174 M184 174 Q193 164 202 174\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"5\" stroke-linecap=\"round\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><circle cx=\"100\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><circle cx=\"220\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><path d=\"M148 214 Q160 228 172 214 Z\" fill=\"#2F3E4E\"/></g></svg>", "ag_normal": "<svg viewBox=\"0 0 320 410\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_ag_normal\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_ag_normal)\"><g transform=\"translate(0 -4)\"><rect x=\"90\" y=\"196\" width=\"140\" height=\"120\" rx=\"18\" fill=\"#5C6B7A\"/><path d=\"M100 200 L100 172 Q100 162 88 162 M220 200 L220 172 Q220 162 232 162\" fill=\"none\" stroke=\"#4A5866\" stroke-width=\"9\" stroke-linecap=\"round\"/><ellipse cx=\"74\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"74\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><ellipse cx=\"246\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"246\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><circle cx=\"122\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><circle cx=\"198\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><rect x=\"110\" y=\"300\" width=\"100\" height=\"44\" rx=\"16\" fill=\"#2F3E4E\"/><rect x=\"116\" y=\"336\" width=\"34\" height=\"46\" rx=\"12\" fill=\"#2F3E4E\"/><rect x=\"118\" y=\"378\" width=\"32\" height=\"14\" rx=\"7\" fill=\"#8C5A3C\"/><rect x=\"166\" y=\"330\" width=\"40\" height=\"62\" rx=\"12\" fill=\"#FFFFFF\"/><path d=\"M170 346 L202 346 M170 362 L202 362\" stroke=\"#DCE3EA\" stroke-width=\"3\"/><rect x=\"104\" y=\"392\" width=\"112\" height=\"8\" rx=\"4\" fill=\"#4A5866\"/><rect x=\"98\" y=\"214\" width=\"124\" height=\"104\" rx=\"38\" fill=\"#3E7CB1\"/><rect x=\"76\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"204\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"88\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><rect x=\"202\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><circle cx=\"104\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><circle cx=\"216\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><path d=\"M140 216 L160 246 L180 216 Z\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"266\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"288\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><rect x=\"114\" y=\"136\" width=\"30\" height=\"8\" rx=\"4\" fill=\"#B9C3CE\"/><rect x=\"176\" y=\"136\" width=\"30\" height=\"8\" rx=\"4\" fill=\"#B9C3CE\"/><ellipse cx=\"127\" cy=\"172\" rx=\"5\" ry=\"7\" fill=\"#2F3E4E\"/><ellipse cx=\"193\" cy=\"172\" rx=\"5\" ry=\"7\" fill=\"#2F3E4E\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><circle cx=\"100\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><circle cx=\"220\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><path d=\"M150 216 Q160 224 170 216\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/></g></g></svg>", "face_normal": "<svg viewBox=\"50 26 248 248\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"表情\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_face_normal\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"5\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feMerge><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_face_normal)\"><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><rect x=\"114\" y=\"136\" width=\"30\" height=\"8\" rx=\"4\" fill=\"#B9C3CE\"/><rect x=\"176\" y=\"136\" width=\"30\" height=\"8\" rx=\"4\" fill=\"#B9C3CE\"/><ellipse cx=\"127\" cy=\"172\" rx=\"5\" ry=\"7\" fill=\"#2F3E4E\"/><ellipse cx=\"193\" cy=\"172\" rx=\"5\" ry=\"7\" fill=\"#2F3E4E\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><circle cx=\"100\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><circle cx=\"220\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><path d=\"M150 216 Q160 224 170 216\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/></g></svg>", "ag_accident": "<svg viewBox=\"0 0 320 410\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_ag_accident\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_ag_accident)\"><g transform=\"translate(0 -4)\"><rect x=\"90\" y=\"196\" width=\"140\" height=\"120\" rx=\"18\" fill=\"#5C6B7A\"/><path d=\"M100 200 L100 172 Q100 162 88 162 M220 200 L220 172 Q220 162 232 162\" fill=\"none\" stroke=\"#4A5866\" stroke-width=\"9\" stroke-linecap=\"round\"/><ellipse cx=\"74\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"74\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><ellipse cx=\"246\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"246\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><circle cx=\"122\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><circle cx=\"198\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><rect x=\"110\" y=\"300\" width=\"100\" height=\"44\" rx=\"16\" fill=\"#2F3E4E\"/><rect x=\"116\" y=\"336\" width=\"34\" height=\"46\" rx=\"12\" fill=\"#2F3E4E\"/><rect x=\"118\" y=\"378\" width=\"32\" height=\"14\" rx=\"7\" fill=\"#8C5A3C\"/><rect x=\"166\" y=\"330\" width=\"40\" height=\"62\" rx=\"12\" fill=\"#FFFFFF\"/><path d=\"M170 346 L202 346 M170 362 L202 362\" stroke=\"#DCE3EA\" stroke-width=\"3\"/><rect x=\"104\" y=\"392\" width=\"112\" height=\"8\" rx=\"4\" fill=\"#4A5866\"/><rect x=\"98\" y=\"214\" width=\"124\" height=\"104\" rx=\"38\" fill=\"#3E7CB1\"/><rect x=\"76\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"204\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"88\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><rect x=\"202\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><circle cx=\"104\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><circle cx=\"216\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><path d=\"M140 216 L160 246 L180 216 Z\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"266\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"288\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><path d=\"M112 146 L142 138 M178 138 L208 146\" stroke=\"#B9C3CE\" stroke-width=\"8\" stroke-linecap=\"round\"/><path d=\"M119 167 L132 172 L119 177 M201 167 L188 172 L201 177\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><path d=\"M150 221 Q160 215 170 221\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/><g transform=\"rotate(-20 218 150)\"><rect x=\"200\" y=\"140\" width=\"36\" height=\"16\" rx=\"5\" fill=\"#F3E2C7\"/><circle cx=\"212\" cy=\"148\" r=\"1.6\" fill=\"#C9B08A\"/><circle cx=\"224\" cy=\"148\" r=\"1.6\" fill=\"#C9B08A\"/></g></g></g></svg>", "face_accident": "<svg viewBox=\"50 26 248 248\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"表情\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_face_accident\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"5\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feMerge><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_face_accident)\"><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><path d=\"M112 146 L142 138 M178 138 L208 146\" stroke=\"#B9C3CE\" stroke-width=\"8\" stroke-linecap=\"round\"/><path d=\"M119 167 L132 172 L119 177 M201 167 L188 172 L201 177\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><path d=\"M150 221 Q160 215 170 221\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/><g transform=\"rotate(-20 218 150)\"><rect x=\"200\" y=\"140\" width=\"36\" height=\"16\" rx=\"5\" fill=\"#F3E2C7\"/><circle cx=\"212\" cy=\"148\" r=\"1.6\" fill=\"#C9B08A\"/><circle cx=\"224\" cy=\"148\" r=\"1.6\" fill=\"#C9B08A\"/></g></g></svg>", "ag_sleep": "<svg viewBox=\"0 0 320 410\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_ag_sleep\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_ag_sleep)\"><g transform=\"translate(0 -4)\"><rect x=\"90\" y=\"196\" width=\"140\" height=\"120\" rx=\"18\" fill=\"#5C6B7A\"/><path d=\"M100 200 L100 172 Q100 162 88 162 M220 200 L220 172 Q220 162 232 162\" fill=\"none\" stroke=\"#4A5866\" stroke-width=\"9\" stroke-linecap=\"round\"/><ellipse cx=\"74\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"74\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><ellipse cx=\"246\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"246\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><circle cx=\"122\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><circle cx=\"198\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><rect x=\"110\" y=\"300\" width=\"100\" height=\"44\" rx=\"16\" fill=\"#2F3E4E\"/><rect x=\"116\" y=\"336\" width=\"34\" height=\"46\" rx=\"12\" fill=\"#2F3E4E\"/><rect x=\"118\" y=\"378\" width=\"32\" height=\"14\" rx=\"7\" fill=\"#8C5A3C\"/><rect x=\"166\" y=\"330\" width=\"40\" height=\"62\" rx=\"12\" fill=\"#FFFFFF\"/><path d=\"M170 346 L202 346 M170 362 L202 362\" stroke=\"#DCE3EA\" stroke-width=\"3\"/><rect x=\"104\" y=\"392\" width=\"112\" height=\"8\" rx=\"4\" fill=\"#4A5866\"/><rect x=\"98\" y=\"214\" width=\"124\" height=\"104\" rx=\"38\" fill=\"#3E7CB1\"/><rect x=\"76\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"204\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"88\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><rect x=\"202\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><circle cx=\"104\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><circle cx=\"216\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><path d=\"M140 216 L160 246 L180 216 Z\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"266\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"288\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><rect x=\"114\" y=\"136\" width=\"30\" height=\"8\" rx=\"4\" fill=\"#B9C3CE\"/><rect x=\"176\" y=\"136\" width=\"30\" height=\"8\" rx=\"4\" fill=\"#B9C3CE\"/><path d=\"M118 170 Q127 179 136 170 M184 170 Q193 179 202 170\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"5\" stroke-linecap=\"round\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><circle cx=\"100\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><circle cx=\"220\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><ellipse cx=\"160\" cy=\"219\" rx=\"5\" ry=\"4\" fill=\"#2F3E4E\"/></g></g></svg>", "face_sleep": "<svg viewBox=\"50 26 248 248\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"表情\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_face_sleep\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"5\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feMerge><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_face_sleep)\"><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><rect x=\"114\" y=\"136\" width=\"30\" height=\"8\" rx=\"4\" fill=\"#B9C3CE\"/><rect x=\"176\" y=\"136\" width=\"30\" height=\"8\" rx=\"4\" fill=\"#B9C3CE\"/><path d=\"M118 170 Q127 179 136 170 M184 170 Q193 179 202 170\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"5\" stroke-linecap=\"round\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><circle cx=\"100\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><circle cx=\"220\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><ellipse cx=\"160\" cy=\"219\" rx=\"5\" ry=\"4\" fill=\"#2F3E4E\"/></g><text x=\"236\" y=\"70\" font-size=\"28\" font-weight=\"900\" fill=\"#7D8794\" font-family=\"sans-serif\">z</text><text x=\"258\" y=\"48\" font-size=\"36\" font-weight=\"900\" fill=\"#7D8794\" font-family=\"sans-serif\">Z</text></svg>", "ag_blank": "<svg viewBox=\"0 0 320 410\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_ag_blank\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_ag_blank)\"><g transform=\"translate(0 -4)\"><rect x=\"90\" y=\"196\" width=\"140\" height=\"120\" rx=\"18\" fill=\"#5C6B7A\"/><path d=\"M100 200 L100 172 Q100 162 88 162 M220 200 L220 172 Q220 162 232 162\" fill=\"none\" stroke=\"#4A5866\" stroke-width=\"9\" stroke-linecap=\"round\"/><ellipse cx=\"74\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"74\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><ellipse cx=\"246\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"246\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><circle cx=\"122\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><circle cx=\"198\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><rect x=\"110\" y=\"300\" width=\"100\" height=\"44\" rx=\"16\" fill=\"#2F3E4E\"/><rect x=\"116\" y=\"336\" width=\"34\" height=\"46\" rx=\"12\" fill=\"#2F3E4E\"/><rect x=\"118\" y=\"378\" width=\"32\" height=\"14\" rx=\"7\" fill=\"#8C5A3C\"/><rect x=\"166\" y=\"330\" width=\"40\" height=\"62\" rx=\"12\" fill=\"#FFFFFF\"/><path d=\"M170 346 L202 346 M170 362 L202 362\" stroke=\"#DCE3EA\" stroke-width=\"3\"/><rect x=\"104\" y=\"392\" width=\"112\" height=\"8\" rx=\"4\" fill=\"#4A5866\"/><rect x=\"98\" y=\"214\" width=\"124\" height=\"104\" rx=\"38\" fill=\"#3E7CB1\"/><rect x=\"76\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"204\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"88\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><rect x=\"202\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><circle cx=\"104\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><circle cx=\"216\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><path d=\"M140 216 L160 246 L180 216 Z\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"266\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"288\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><path d=\"M114 142 L144 138 M176 138 L206 142\" stroke=\"#B9C3CE\" stroke-width=\"8\" stroke-linecap=\"round\"/><circle cx=\"127\" cy=\"172\" r=\"3.5\" fill=\"#2F3E4E\"/><circle cx=\"193\" cy=\"172\" r=\"3.5\" fill=\"#2F3E4E\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><path d=\"M152 219 L168 219\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/></g></g></svg>", "face_blank": "<svg viewBox=\"50 26 248 248\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"表情\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_face_blank\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"5\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feMerge><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_face_blank)\"><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><path d=\"M114 142 L144 138 M176 138 L206 142\" stroke=\"#B9C3CE\" stroke-width=\"8\" stroke-linecap=\"round\"/><circle cx=\"127\" cy=\"172\" r=\"3.5\" fill=\"#2F3E4E\"/><circle cx=\"193\" cy=\"172\" r=\"3.5\" fill=\"#2F3E4E\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><path d=\"M152 219 L168 219\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/></g><text x=\"262\" y=\"70\" font-size=\"44\" font-weight=\"900\" fill=\"#3E7CB1\" font-family=\"sans-serif\">?</text></svg>", "ag_tears": "<svg viewBox=\"0 0 320 410\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_ag_tears\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_ag_tears)\"><g transform=\"translate(0 -4)\"><rect x=\"90\" y=\"196\" width=\"140\" height=\"120\" rx=\"18\" fill=\"#5C6B7A\"/><path d=\"M100 200 L100 172 Q100 162 88 162 M220 200 L220 172 Q220 162 232 162\" fill=\"none\" stroke=\"#4A5866\" stroke-width=\"9\" stroke-linecap=\"round\"/><ellipse cx=\"74\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"74\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><ellipse cx=\"246\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"246\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><circle cx=\"122\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><circle cx=\"198\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><rect x=\"110\" y=\"300\" width=\"100\" height=\"44\" rx=\"16\" fill=\"#2F3E4E\"/><rect x=\"116\" y=\"336\" width=\"34\" height=\"46\" rx=\"12\" fill=\"#2F3E4E\"/><rect x=\"118\" y=\"378\" width=\"32\" height=\"14\" rx=\"7\" fill=\"#8C5A3C\"/><rect x=\"166\" y=\"330\" width=\"40\" height=\"62\" rx=\"12\" fill=\"#FFFFFF\"/><path d=\"M170 346 L202 346 M170 362 L202 362\" stroke=\"#DCE3EA\" stroke-width=\"3\"/><rect x=\"104\" y=\"392\" width=\"112\" height=\"8\" rx=\"4\" fill=\"#4A5866\"/><rect x=\"98\" y=\"214\" width=\"124\" height=\"104\" rx=\"38\" fill=\"#3E7CB1\"/><rect x=\"76\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"204\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"88\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><rect x=\"202\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><circle cx=\"104\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><circle cx=\"216\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><path d=\"M140 216 L160 246 L180 216 Z\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"266\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"288\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><path d=\"M112 146 L142 138 M178 138 L208 146\" stroke=\"#B9C3CE\" stroke-width=\"8\" stroke-linecap=\"round\"/><path d=\"M118 174 Q127 164 136 174 M184 174 Q193 164 202 174\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"5\" stroke-linecap=\"round\"/><path d=\"M121 182 q-5 9 0 12 q5 -3 0 -12z M199 182 q-5 9 0 12 q5 -3 0 -12z\" fill=\"#8EC5F0\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><circle cx=\"100\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><circle cx=\"220\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><path d=\"M150 217 Q160 224 170 217\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/></g></g></svg>", "face_tears": "<svg viewBox=\"50 26 248 248\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"表情\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_face_tears\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"5\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feMerge><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_face_tears)\"><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><path d=\"M112 146 L142 138 M178 138 L208 146\" stroke=\"#B9C3CE\" stroke-width=\"8\" stroke-linecap=\"round\"/><path d=\"M118 174 Q127 164 136 174 M184 174 Q193 164 202 174\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"5\" stroke-linecap=\"round\"/><path d=\"M121 182 q-5 9 0 12 q5 -3 0 -12z M199 182 q-5 9 0 12 q5 -3 0 -12z\" fill=\"#8EC5F0\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><circle cx=\"100\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><circle cx=\"220\" cy=\"204\" r=\"11\" fill=\"#F4978E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><path d=\"M150 217 Q160 224 170 217\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/></g></svg>", "ag_pain": "<svg viewBox=\"0 0 320 410\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_ag_pain\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_ag_pain)\"><g transform=\"translate(0 -4)\"><rect x=\"90\" y=\"196\" width=\"140\" height=\"120\" rx=\"18\" fill=\"#5C6B7A\"/><path d=\"M100 200 L100 172 Q100 162 88 162 M220 200 L220 172 Q220 162 232 162\" fill=\"none\" stroke=\"#4A5866\" stroke-width=\"9\" stroke-linecap=\"round\"/><ellipse cx=\"74\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"74\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><ellipse cx=\"246\" cy=\"320\" rx=\"18\" ry=\"66\" fill=\"#4A5866\"/><ellipse cx=\"246\" cy=\"320\" rx=\"8\" ry=\"52\" fill=\"#7D8B99\"/><circle cx=\"122\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><circle cx=\"198\" cy=\"398\" r=\"9\" fill=\"#4A5866\"/><rect x=\"110\" y=\"300\" width=\"100\" height=\"44\" rx=\"16\" fill=\"#2F3E4E\"/><rect x=\"116\" y=\"336\" width=\"34\" height=\"46\" rx=\"12\" fill=\"#2F3E4E\"/><rect x=\"118\" y=\"378\" width=\"32\" height=\"14\" rx=\"7\" fill=\"#8C5A3C\"/><rect x=\"166\" y=\"330\" width=\"40\" height=\"62\" rx=\"12\" fill=\"#FFFFFF\"/><path d=\"M170 346 L202 346 M170 362 L202 362\" stroke=\"#DCE3EA\" stroke-width=\"3\"/><rect x=\"104\" y=\"392\" width=\"112\" height=\"8\" rx=\"4\" fill=\"#4A5866\"/><rect x=\"98\" y=\"214\" width=\"124\" height=\"104\" rx=\"38\" fill=\"#3E7CB1\"/><rect x=\"76\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"204\" y=\"280\" width=\"40\" height=\"12\" rx=\"6\" fill=\"#4A5866\"/><rect x=\"88\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><rect x=\"202\" y=\"234\" width=\"30\" height=\"56\" rx=\"15\" fill=\"#3E7CB1\"/><circle cx=\"104\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><circle cx=\"216\" cy=\"288\" r=\"13\" fill=\"#F6C9A5\"/><path d=\"M140 216 L160 246 L180 216 Z\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"266\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"160\" cy=\"288\" r=\"5\" fill=\"#FFFFFF\"/><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><path d=\"M112 146 L142 138 M178 138 L208 146\" stroke=\"#B9C3CE\" stroke-width=\"8\" stroke-linecap=\"round\"/><path d=\"M119 167 L132 172 L119 177 M201 167 L188 172 L201 177\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><path d=\"M146 220 Q151 216 156 220 Q161 224 166 220 Q171 216 176 220\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/></g></g></svg>", "face_pain": "<svg viewBox=\"50 26 248 248\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"表情\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_face_pain\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"5\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feMerge><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_face_pain)\"><circle cx=\"76\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><circle cx=\"244\" cy=\"158\" r=\"18\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"66\" width=\"172\" height=\"164\" rx=\"70\" fill=\"#F6C9A5\"/><rect x=\"74\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"226\" y=\"108\" width=\"20\" height=\"34\" rx=\"10\" fill=\"#FFFFFF\"/><path d=\"M78 120 C82 46 238 46 242 120 Z\" fill=\"#F2A541\"/><path d=\"M152 112 L270 112 Q270 132 252 132 L152 132 Z\" fill=\"#E08E2B\"/><circle cx=\"160\" cy=\"54\" r=\"7\" fill=\"#E08E2B\"/><path d=\"M112 146 L142 138 M178 138 L208 146\" stroke=\"#B9C3CE\" stroke-width=\"8\" stroke-linecap=\"round\"/><path d=\"M119 167 L132 172 L119 177 M201 167 L188 172 L201 177\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"104\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"170\" y=\"154\" width=\"46\" height=\"36\" rx=\"12\" fill=\"#FFFFFF\" fill-opacity=\"0.35\" stroke=\"#2F3E4E\" stroke-width=\"5\"/><rect x=\"150\" y=\"166\" width=\"20\" height=\"5\" rx=\"2.5\" fill=\"#2F3E4E\"/><rect x=\"134\" y=\"196\" width=\"52\" height=\"14\" rx=\"7\" fill=\"#FFFFFF\"/><path d=\"M146 220 Q151 216 156 220 Q161 224 166 220 Q171 216 176 220\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"4\" stroke-linecap=\"round\"/></g><path d=\"M262 80 q-8 12 0 17 q8 -5 0 -17z\" fill=\"#8EC5F0\"/><path d=\"M50 110 l12 6 M48 130 l14 0\" stroke=\"#D9534F\" stroke-width=\"4\" stroke-linecap=\"round\"/></svg>", "cat": "<svg viewBox=\"0 0 320 400\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"老貓麻糬\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_cat\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_cat)\"><path d=\"M236 330 Q292 318 280 262 Q276 244 262 250\" fill=\"none\" stroke=\"#C9C2B8\" stroke-width=\"22\" stroke-linecap=\"round\"/><ellipse cx=\"160\" cy=\"300\" rx=\"96\" ry=\"72\" fill=\"#F5EFE6\"/><ellipse cx=\"200\" cy=\"286\" rx=\"40\" ry=\"30\" fill=\"#C9C2B8\"/><rect x=\"100\" y=\"344\" width=\"44\" height=\"26\" rx=\"13\" fill=\"#F5EFE6\"/><rect x=\"176\" y=\"344\" width=\"44\" height=\"26\" rx=\"13\" fill=\"#F5EFE6\"/><path d=\"M96 150 L110 86 L150 128 Z\" fill=\"#F5EFE6\"/><path d=\"M224 150 L210 86 L170 128 Z\" fill=\"#C9C2B8\"/><path d=\"M108 138 L114 104 L136 128 Z\" fill=\"#F4B6B0\"/><ellipse cx=\"160\" cy=\"176\" rx=\"86\" ry=\"70\" fill=\"#F5EFE6\"/><path d=\"M178 112 Q236 116 242 170 Q214 150 182 150 Z\" fill=\"#C9C2B8\"/><path d=\"M118 178 Q128 170 138 178 M182 178 Q192 170 202 178\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"5\" stroke-linecap=\"round\"/><path d=\"M154 196 L166 196 L160 203 Z\" fill=\"#E9928A\"/><path d=\"M160 203 Q152 214 144 208 M160 203 Q168 214 176 208\" fill=\"none\" stroke=\"#2F3E4E\" stroke-width=\"3.5\" stroke-linecap=\"round\"/><path d=\"M84 194 L112 198 M84 210 L112 206 M236 194 L208 198 M236 210 L208 206\" stroke=\"#B9B2AA\" stroke-width=\"3\" stroke-linecap=\"round\"/><circle cx=\"112\" cy=\"204\" r=\"9\" fill=\"#F4978E\" fill-opacity=\"0.6\"/><circle cx=\"208\" cy=\"204\" r=\"9\" fill=\"#F4978E\" fill-opacity=\"0.6\"/><rect x=\"124\" y=\"236\" width=\"72\" height=\"12\" rx=\"6\" fill=\"#D9534F\"/><circle cx=\"160\" cy=\"254\" r=\"9\" fill=\"#F2C14E\"/></g></svg>", "aunt": "<svg viewBox=\"0 0 320 400\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"大姑（住台北）\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_aunt\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_aunt)\"><rect x=\"116\" y=\"304\" width=\"88\" height=\"52\" rx=\"14\" fill=\"#2F3E4E\"/><rect x=\"110\" y=\"350\" width=\"46\" height=\"18\" rx=\"9\" fill=\"#2B2F3A\"/><rect x=\"164\" y=\"350\" width=\"46\" height=\"18\" rx=\"9\" fill=\"#2B2F3A\"/><rect x=\"84\" y=\"222\" width=\"30\" height=\"72\" rx=\"15\" fill=\"#2F4A6D\" transform=\"rotate(8 99 258)\"/><rect x=\"206\" y=\"222\" width=\"30\" height=\"72\" rx=\"15\" fill=\"#2F4A6D\" transform=\"rotate(-8 221 258)\"/><rect x=\"100\" y=\"208\" width=\"120\" height=\"116\" rx=\"34\" fill=\"#2F4A6D\"/><path d=\"M136 210 L160 270 L184 210 Z\" fill=\"#FFFFFF\"/><path d=\"M136 210 L150 300 L120 300 Z M184 210 L170 300 L200 300 Z\" fill=\"#253D5C\"/><g fill=\"#F5EFE6\"><circle cx=\"142\" cy=\"220\" r=\"3.5\"/><circle cx=\"148\" cy=\"230\" r=\"3.5\"/><circle cx=\"156\" cy=\"236\" r=\"3.5\"/><circle cx=\"164\" cy=\"236\" r=\"3.5\"/><circle cx=\"172\" cy=\"230\" r=\"3.5\"/><circle cx=\"178\" cy=\"220\" r=\"3.5\"/></g><circle cx=\"92\" cy=\"296\" r=\"12\" fill=\"#F2C8A6\"/><circle cx=\"228\" cy=\"296\" r=\"12\" fill=\"#F2C8A6\"/><rect x=\"216\" y=\"292\" width=\"20\" height=\"34\" rx=\"5\" fill=\"#2F3E4E\"/><rect x=\"219\" y=\"296\" width=\"14\" height=\"24\" rx=\"3\" fill=\"#F2C14E\"/><circle cx=\"228\" cy=\"304\" r=\"12\" fill=\"#F2C8A6\"/><path d=\"M72 176 C58 40 262 40 248 176 L224 176 C228 122 216 104 196 98 C168 112 130 112 110 100 C100 112 92 132 96 176 Z\" fill=\"#3A2C28\"/><circle cx=\"82\" cy=\"148\" r=\"16\" fill=\"#F2C8A6\"/><circle cx=\"238\" cy=\"148\" r=\"16\" fill=\"#F2C8A6\"/><rect x=\"84\" y=\"62\" width=\"152\" height=\"150\" rx=\"64\" fill=\"#F2C8A6\"/><path d=\"M80 124 C72 36 248 36 240 124 C226 100 200 92 172 96 C146 100 112 106 80 124 Z\" fill=\"#3A2C28\"/><rect x=\"72\" y=\"110\" width=\"22\" height=\"66\" rx=\"11\" fill=\"#3A2C28\"/><rect x=\"226\" y=\"110\" width=\"22\" height=\"66\" rx=\"11\" fill=\"#3A2C28\"/><circle cx=\"88\" cy=\"178\" r=\"5\" fill=\"#F5EFE6\"/><circle cx=\"232\" cy=\"178\" r=\"5\" fill=\"#F5EFE6\"/><rect x=\"112\" y=\"128\" width=\"30\" height=\"7\" rx=\"3.5\" fill=\"#3A2C28\"/><rect x=\"178\" y=\"128\" width=\"30\" height=\"7\" rx=\"3.5\" fill=\"#3A2C28\"/><ellipse cx=\"127\" cy=\"153\" rx=\"5.5\" ry=\"7.5\" fill=\"#2F3E4E\"/><ellipse cx=\"193\" cy=\"153\" rx=\"5.5\" ry=\"7.5\" fill=\"#2F3E4E\"/><circle cx=\"129\" cy=\"150\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"195\" cy=\"150\" r=\"1.8\" fill=\"#FFFFFF\"/><path d=\"M118 146 L114 141 M136 146 L140 141 M184 146 L180 141 M202 146 L206 141\" stroke=\"#2F3E4E\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><circle cx=\"104\" cy=\"180\" r=\"10\" fill=\"#F4978E\" fill-opacity=\"0.7\"/><circle cx=\"216\" cy=\"180\" r=\"10\" fill=\"#F4978E\" fill-opacity=\"0.7\"/><path d=\"M148 184 Q160 196 172 184 Z\" fill=\"#2F3E4E\"/></g></svg>", "carer": "<svg viewBox=\"0 0 320 400\" width=\"100%\" height=\"100%\" role=\"img\" aria-label=\"居服員\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_carer\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"7\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"6\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_carer)\"><ellipse cx=\"228\" cy=\"196\" rx=\"20\" ry=\"36\" fill=\"#2B2F3A\"/><rect x=\"116\" y=\"304\" width=\"88\" height=\"52\" rx=\"14\" fill=\"#3F4E63\"/><rect x=\"110\" y=\"350\" width=\"46\" height=\"18\" rx=\"9\" fill=\"#FFFFFF\" stroke=\"#C9D2DC\" stroke-width=\"3\"/><rect x=\"164\" y=\"350\" width=\"46\" height=\"18\" rx=\"9\" fill=\"#FFFFFF\" stroke=\"#C9D2DC\" stroke-width=\"3\"/><rect x=\"84\" y=\"222\" width=\"30\" height=\"72\" rx=\"15\" fill=\"#4FA3A5\" transform=\"rotate(8 99 258)\"/><rect x=\"206\" y=\"222\" width=\"30\" height=\"72\" rx=\"15\" fill=\"#4FA3A5\" transform=\"rotate(-8 221 258)\"/><rect x=\"100\" y=\"208\" width=\"120\" height=\"116\" rx=\"34\" fill=\"#4FA3A5\"/><path d=\"M134 208 L160 226 L150 240 Z M186 208 L160 226 L170 240 Z\" fill=\"#3E8B8D\"/><rect x=\"172\" y=\"244\" width=\"30\" height=\"20\" rx=\"4\" fill=\"#FFFFFF\"/><rect x=\"176\" y=\"250\" width=\"22\" height=\"4\" rx=\"2\" fill=\"#4FA3A5\"/><path d=\"M180 228 l0 -6 a4 4 0 0 1 8 0 l0 6\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"0\"/><path d=\"M122 248 q10 -8 20 0 q-10 14 -10 14 q0 0 -10 -14z\" fill=\"#F2A541\"/><circle cx=\"92\" cy=\"296\" r=\"12\" fill=\"#E8B48C\"/><circle cx=\"228\" cy=\"296\" r=\"12\" fill=\"#E8B48C\"/><rect x=\"216\" y=\"290\" width=\"40\" height=\"38\" rx=\"8\" fill=\"#F2A541\"/><path d=\"M222 292 q14 -18 28 0\" fill=\"none\" stroke=\"#C98A2E\" stroke-width=\"4\"/><circle cx=\"228\" cy=\"296\" r=\"12\" fill=\"#E8B48C\"/><circle cx=\"82\" cy=\"148\" r=\"16\" fill=\"#E8B48C\"/><circle cx=\"238\" cy=\"148\" r=\"16\" fill=\"#E8B48C\"/><rect x=\"84\" y=\"62\" width=\"152\" height=\"150\" rx=\"64\" fill=\"#E8B48C\"/><path d=\"M80 142 C70 40 250 40 240 142 C234 112 216 96 192 92 C172 106 128 110 98 112 C88 120 82 130 80 142 Z\" fill=\"#2B2F3A\"/><rect x=\"80\" y=\"100\" width=\"15\" height=\"70\" rx=\"7.5\" fill=\"#2B2F3A\"/><rect x=\"225\" y=\"100\" width=\"15\" height=\"56\" rx=\"7.5\" fill=\"#2B2F3A\"/><circle cx=\"234\" cy=\"150\" r=\"7\" fill=\"#F2A541\"/><rect x=\"112\" y=\"128\" width=\"30\" height=\"7\" rx=\"3.5\" fill=\"#2B2F3A\"/><rect x=\"178\" y=\"128\" width=\"30\" height=\"7\" rx=\"3.5\" fill=\"#2B2F3A\"/><ellipse cx=\"127\" cy=\"153\" rx=\"5.5\" ry=\"7.5\" fill=\"#2F3E4E\"/><ellipse cx=\"193\" cy=\"153\" rx=\"5.5\" ry=\"7.5\" fill=\"#2F3E4E\"/><circle cx=\"129\" cy=\"150\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"195\" cy=\"150\" r=\"1.8\" fill=\"#FFFFFF\"/><path d=\"M118 146 L114 141 M136 146 L140 141 M184 146 L180 141 M202 146 L206 141\" stroke=\"#2F3E4E\" stroke-width=\"2.5\" stroke-linecap=\"round\"/><circle cx=\"104\" cy=\"180\" r=\"10\" fill=\"#F4978E\" fill-opacity=\"0.7\"/><circle cx=\"216\" cy=\"180\" r=\"10\" fill=\"#F4978E\" fill-opacity=\"0.7\"/><path d=\"M148 184 Q160 196 172 184 Z\" fill=\"#2F3E4E\"/></g></svg>", "boss_face": "", "bed": "<svg viewBox=\"0 0 180 96\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_bed\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"3\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"2\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_bed)\"><rect x=\"8\" y=\"4\" width=\"10\" height=\"80\" rx=\"5\" fill=\"#9AA6B2\"/><rect x=\"162\" y=\"26\" width=\"10\" height=\"58\" rx=\"5\" fill=\"#9AA6B2\"/><rect x=\"8\" y=\"44\" width=\"164\" height=\"38\" rx=\"10\" fill=\"#DCE7F2\"/><rect x=\"16\" y=\"30\" width=\"50\" height=\"22\" rx=\"10\" fill=\"#FFFFFF\"/><rect x=\"58\" y=\"34\" width=\"110\" height=\"26\" rx=\"10\" fill=\"#8EC5F0\"/><path d=\"M64 42 h98 M64 50 h98\" stroke=\"#6FB0E0\" stroke-width=\"2\"/><rect x=\"56\" y=\"20\" width=\"70\" height=\"7\" rx=\"3.5\" fill=\"#9AA6B2\"/><rect x=\"60\" y=\"20\" width=\"5\" height=\"20\" fill=\"#9AA6B2\"/><rect x=\"118\" y=\"20\" width=\"5\" height=\"20\" fill=\"#9AA6B2\"/><circle cx=\"22\" cy=\"88\" r=\"6\" fill=\"#2F3E4E\"/><circle cx=\"158\" cy=\"88\" r=\"6\" fill=\"#2F3E4E\"/></g></svg>", "stand": "<svg viewBox=\"0 0 60 66\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_stand\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"3\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"2\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_stand)\"><rect x=\"4\" y=\"22\" width=\"52\" height=\"42\" rx=\"6\" fill=\"#B07A4C\"/><rect x=\"10\" y=\"36\" width=\"40\" height=\"4\" fill=\"#8C5A3C\"/><rect x=\"8\" y=\"8\" width=\"44\" height=\"12\" rx=\"3\" fill=\"#FFFFFF\"/><rect x=\"10.0\" y=\"10\" width=\"8\" height=\"8\" rx=\"1.5\" fill=\"#F4978E\"/><rect x=\"20.5\" y=\"10\" width=\"8\" height=\"8\" rx=\"1.5\" fill=\"#F2C14E\"/><rect x=\"31.0\" y=\"10\" width=\"8\" height=\"8\" rx=\"1.5\" fill=\"#8EC5F0\"/><rect x=\"41.5\" y=\"10\" width=\"8\" height=\"8\" rx=\"1.5\" fill=\"#9BC25B\"/></g></svg>", "sofa": "<svg viewBox=\"0 0 170 80\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_sofa\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"3\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"2\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_sofa)\"><rect x=\"14\" y=\"6\" width=\"142\" height=\"40\" rx=\"14\" fill=\"#4FA3A5\"/><rect x=\"6\" y=\"30\" width=\"158\" height=\"40\" rx=\"14\" fill=\"#3E8B8D\"/><rect x=\"2\" y=\"18\" width=\"22\" height=\"54\" rx=\"10\" fill=\"#4FA3A5\"/><rect x=\"146\" y=\"18\" width=\"22\" height=\"54\" rx=\"10\" fill=\"#4FA3A5\"/><rect x=\"36\" y=\"14\" width=\"34\" height=\"22\" rx=\"8\" fill=\"#F2A541\"/></g></svg>", "tv": "<svg viewBox=\"0 0 124 96\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_tv\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"3\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"2\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_tv)\"><rect x=\"2\" y=\"56\" width=\"120\" height=\"38\" rx=\"6\" fill=\"#B07A4C\"/><rect x=\"12\" y=\"4\" width=\"100\" height=\"56\" rx=\"6\" fill=\"#2F3E4E\"/><rect x=\"18\" y=\"10\" width=\"88\" height=\"44\" rx=\"3\" fill=\"#7FB7D6\"/><path d=\"M24 46 q20 -24 40 -6 q14 -14 36 6\" fill=\"#9BC25B\"/></g></svg>", "plant": "<svg viewBox=\"0 0 44 86\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_plant\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"3\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"2\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_plant)\"><path d=\"M22 56 q-14 -30 4 -50 M22 56 q16 -26 2 -54 M22 56 q2 -30 18 -40\" fill=\"none\" stroke=\"#6A9A57\" stroke-width=\"7\" stroke-linecap=\"round\"/><rect x=\"9\" y=\"54\" width=\"26\" height=\"30\" rx=\"6\" fill=\"#C9483A\"/></g></svg>", "fridge": "<svg viewBox=\"0 0 70 156\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_fridge\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"3\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"2\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_fridge)\"><rect x=\"2\" y=\"2\" width=\"66\" height=\"150\" rx=\"10\" fill=\"#F5F7FA\" stroke=\"#DCE3EA\" stroke-width=\"3\"/><path d=\"M2 62 H68\" stroke=\"#DCE3EA\" stroke-width=\"3\"/><rect x=\"54\" y=\"22\" width=\"5\" height=\"26\" rx=\"2.5\" fill=\"#9AA6B2\"/><rect x=\"54\" y=\"72\" width=\"5\" height=\"34\" rx=\"2.5\" fill=\"#9AA6B2\"/><rect x=\"12\" y=\"14\" width=\"30\" height=\"30\" fill=\"#FFF3B0\" transform=\"rotate(-6 27 29)\"/><text x=\"27\" y=\"34\" font-size=\"10\" font-weight=\"700\" text-anchor=\"middle\" fill=\"#B07A12\" font-family=\"sans-serif\" transform=\"rotate(-6 27 29)\">回診五</text></g></svg>", "counter": "<svg viewBox=\"0 0 200 118\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_counter\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"3\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"2\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_counter)\"><rect x=\"2\" y=\"40\" width=\"196\" height=\"16\" rx=\"4\" fill=\"#F5EFE6\"/><rect x=\"6\" y=\"56\" width=\"188\" height=\"60\" rx=\"4\" fill=\"#B07A4C\"/><rect x=\"12\" y=\"64\" width=\"40\" height=\"44\" rx=\"4\" fill=\"#C99D6B\"/><rect x=\"58\" y=\"64\" width=\"40\" height=\"44\" rx=\"4\" fill=\"#C99D6B\"/><rect x=\"104\" y=\"64\" width=\"40\" height=\"44\" rx=\"4\" fill=\"#C99D6B\"/><rect x=\"150\" y=\"64\" width=\"40\" height=\"44\" rx=\"4\" fill=\"#C99D6B\"/><rect x=\"20\" y=\"32\" width=\"60\" height=\"8\" rx=\"3\" fill=\"#4A5866\"/><path d=\"M30 32 q0 -22 20 -22 q20 0 20 22 Z\" fill=\"#D9534F\"/><rect x=\"128\" y=\"10\" width=\"50\" height=\"30\" rx=\"12\" fill=\"#E07A6E\"/><rect x=\"124\" y=\"4\" width=\"58\" height=\"10\" rx=\"5\" fill=\"#C9483A\"/></g></svg>", "table": "<svg viewBox=\"0 0 110 60\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_table\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"3\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"2\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_table)\"><rect x=\"4\" y=\"10\" width=\"102\" height=\"12\" rx=\"4\" fill=\"#8C5A3C\"/><rect x=\"12\" y=\"20\" width=\"8\" height=\"38\" fill=\"#8C5A3C\"/><rect x=\"90\" y=\"20\" width=\"8\" height=\"38\" fill=\"#8C5A3C\"/><circle cx=\"40\" cy=\"6\" r=\"6\" fill=\"#FFFFFF\"/><circle cx=\"60\" cy=\"7\" r=\"4\" fill=\"#FFFFFF\"/></g></svg>", "sink": "<svg viewBox=\"0 0 70 96\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_sink\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"3\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"2\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_sink)\"><rect x=\"6\" y=\"8\" width=\"58\" height=\"30\" rx=\"8\" fill=\"#FFFFFF\"/><rect x=\"29\" y=\"38\" width=\"12\" height=\"56\" fill=\"#FFFFFF\"/><rect x=\"31\" y=\"0\" width=\"8\" height=\"10\" rx=\"3\" fill=\"#9AA6B2\"/></g></svg>", "toilet": "<svg viewBox=\"0 0 64 78\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_toilet\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"3\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"2\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_toilet)\"><rect x=\"10\" y=\"2\" width=\"40\" height=\"40\" rx=\"8\" fill=\"#FFFFFF\"/><ellipse cx=\"34\" cy=\"48\" rx=\"28\" ry=\"12\" fill=\"#FFFFFF\"/><rect x=\"22\" y=\"50\" width=\"24\" height=\"26\" rx=\"6\" fill=\"#FFFFFF\"/></g></svg>", "chair": "<svg viewBox=\"0 0 60 54\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_chair\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"3\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"2\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_chair)\"><rect x=\"4\" y=\"4\" width=\"52\" height=\"10\" rx=\"5\" fill=\"#4FA3A5\"/><path d=\"M10 14 l-4 36 M50 14 l4 36\" stroke=\"#4FA3A5\" stroke-width=\"5\" stroke-linecap=\"round\"/></g></svg>", "shower": "<svg viewBox=\"0 0 70 120\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_shower\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"3\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"2\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_shower)\"><path d=\"M30 4 V30 Q30 38 38 38 H48\" fill=\"none\" stroke=\"#9AA6B2\" stroke-width=\"5\"/><rect x=\"42\" y=\"36\" width=\"22\" height=\"10\" rx=\"4\" fill=\"#9AA6B2\"/><path d=\"M46 52 v12\" stroke=\"#8EC5F0\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M52 52 v12\" stroke=\"#8EC5F0\" stroke-width=\"3\" stroke-linecap=\"round\"/><path d=\"M58 52 v12\" stroke=\"#8EC5F0\" stroke-width=\"3\" stroke-linecap=\"round\"/></g></svg>", "window": "<svg viewBox=\"0 0 110 90\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_window\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"2\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"1\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_window)\"><path d=\"M2 2 Q22 45 4 88 L2 88 Z\" fill=\"#F4978E\"/><path d=\"M108 2 Q88 45 106 88 L108 88 Z\" fill=\"#F4978E\"/><rect x=\"16\" y=\"8\" width=\"78\" height=\"74\" rx=\"4\" fill=\"#FFFFFF\"/><rect x=\"22\" y=\"14\" width=\"66\" height=\"62\" rx=\"3\" fill=\"var(--glass,#BFE3F5)\"/><circle cx=\"70\" cy=\"34\" r=\"9\" fill=\"var(--sun,#FFE08A)\"/><path d=\"M55 14 V76 M22 45 H88\" stroke=\"#FFFFFF\" stroke-width=\"5\"/></g></svg>", "calendar": "<svg viewBox=\"0 0 44 54\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_cal\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"2\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"1\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_cal)\"><rect x=\"2\" y=\"2\" width=\"40\" height=\"50\" rx=\"4\" fill=\"#FFFFFF\"/><rect x=\"2\" y=\"2\" width=\"40\" height=\"13\" rx=\"4\" fill=\"#D9534F\"/><text x=\"22\" y=\"44\" font-size=\"20\" font-weight=\"900\" text-anchor=\"middle\" fill=\"#2F3E4E\" font-family=\"sans-serif\" class=\"calnum\">1</text></g></svg>", "photo": "<svg viewBox=\"0 0 40 48\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_photo\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"2\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"1\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_photo)\"><rect x=\"2\" y=\"2\" width=\"36\" height=\"44\" rx=\"4\" fill=\"#8C5A3C\"/><rect x=\"7\" y=\"7\" width=\"26\" height=\"34\" fill=\"#F3E2C7\"/><circle cx=\"20\" cy=\"20\" r=\"6\" fill=\"#C9B08A\"/><rect x=\"11\" y=\"30\" width=\"18\" height=\"4\" fill=\"#C9B08A\"/></g></svg>", "clock": "<svg viewBox=\"0 0 44 44\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_clock\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"2\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"1\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_clock)\"><circle cx=\"22\" cy=\"22\" r=\"18\" fill=\"#FFFFFF\" stroke=\"#8C5A3C\" stroke-width=\"5\"/><path d=\"M22 22 V11 M22 22 L30 26\" stroke=\"#2F3E4E\" stroke-width=\"3\" stroke-linecap=\"round\"/></g></svg>", "altar": "<svg viewBox=\"0 0 112 46\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_altar\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"2\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"1\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_altar)\"><rect x=\"2\" y=\"28\" width=\"108\" height=\"10\" rx=\"3\" fill=\"#8C3B2E\"/><rect x=\"22\" y=\"4\" width=\"68\" height=\"24\" rx=\"4\" fill=\"#C9483A\"/><circle cx=\"56\" cy=\"16\" r=\"6\" fill=\"#F2C14E\"/><rect x=\"8\" y=\"18\" width=\"8\" height=\"10\" fill=\"#F2A541\"/><rect x=\"96\" y=\"18\" width=\"8\" height=\"10\" fill=\"#F2A541\"/></g></svg>", "grab": "<svg viewBox=\"0 0 50 50\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_grab\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"2\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"1\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_grab)\"><path d=\"M8 8 V40 H42\" fill=\"none\" stroke=\"#F2A541\" stroke-width=\"8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g></svg>", "mirror": "<svg viewBox=\"0 0 60 70\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_mirror\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"2\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"1\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_mirror)\"><rect x=\"4\" y=\"4\" width=\"52\" height=\"62\" rx=\"26\" fill=\"#FFFFFF\"/><rect x=\"10\" y=\"10\" width=\"40\" height=\"50\" rx=\"20\" fill=\"#BFE3F5\"/></g></svg>", "door": "<svg viewBox=\"0 0 80 160\" width=\"100%\" height=\"100%\" preserveAspectRatio=\"xMidYMax meet\"><defs><filter id=\"g_door\" x=\"-15%\" y=\"-15%\" width=\"130%\" height=\"130%\"><feMorphology in=\"SourceAlpha\" operator=\"dilate\" radius=\"2\" result=\"d\"/><feFlood flood-color=\"#FFFFFF\"/><feComposite in2=\"d\" operator=\"in\" result=\"w\"/><feOffset in=\"d\" dx=\"0\" dy=\"1\" result=\"o\"/><feFlood flood-color=\"#1D2B3A\" flood-opacity=\"0.18\"/><feComposite in2=\"o\" operator=\"in\" result=\"s\"/><feMerge><feMergeNode in=\"s\"/><feMergeNode in=\"w\"/><feMergeNode in=\"SourceGraphic\"/></feMerge></filter></defs><g filter=\"url(#g_door)\"><rect x=\"4\" y=\"4\" width=\"72\" height=\"152\" rx=\"6\" fill=\"#8C5A3C\"/><rect x=\"12\" y=\"14\" width=\"56\" height=\"60\" rx=\"4\" fill=\"#A86E44\"/><rect x=\"12\" y=\"84\" width=\"56\" height=\"62\" rx=\"4\" fill=\"#A86E44\"/><circle cx=\"62\" cy=\"84\" r=\"5\" fill=\"#F2C14E\"/></g></svg>", "ic_care": "<svg viewBox=\"0 0 88 88\"><path d=\"M40 66 C10 46 14 18 32 18 C40 18 44 24 44 28 C44 24 48 18 56 18 C74 18 78 46 48 66 L44 69 Z\" fill=\"#FFFFFF\"/></svg>", "ic_work": "<svg viewBox=\"0 0 88 88\"><rect x=\"16\" y=\"30\" width=\"56\" height=\"38\" rx=\"8\" fill=\"#FFFFFF\"/><path d=\"M32 30 L32 22 Q32 18 36 18 L52 18 Q56 18 56 22 L56 30\" fill=\"none\" stroke=\"#FFFFFF\" stroke-width=\"6\"/></svg>", "ic_rest": "<svg viewBox=\"0 0 88 88\"><path d=\"M56 18 A26 26 0 1 0 72 56 A20 20 0 1 1 56 18 Z\" fill=\"#FFFFFF\"/></svg>", "ic_help": "<svg viewBox=\"0 0 88 88\"><circle cx=\"30\" cy=\"26\" r=\"10\" fill=\"#FFFFFF\"/><circle cx=\"58\" cy=\"26\" r=\"10\" fill=\"#FFFFFF\"/><path d=\"M12 64 Q12 42 30 42 Q42 42 46 52 Q50 42 58 42 Q76 42 76 64 Z\" fill=\"#FFFFFF\"/></svg>", "ic_tv": "<svg viewBox=\"0 0 88 88\"><rect x=\"14\" y=\"20\" width=\"60\" height=\"42\" rx=\"6\" fill=\"#FFFFFF\"/><path d=\"M34 70 h20\" stroke=\"#FFFFFF\" stroke-width=\"6\" stroke-linecap=\"round\"/></svg>"};
+A.ic_cart = '<svg viewBox="0 0 64 64" width="100%" height="100%"><path d="M8 14h8l6 26h26l6-18H20" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="26" cy="50" r="5" fill="#FFFFFF"/><circle cx="46" cy="50" r="5" fill="#FFFFFF"/></svg>';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- 3D house ---------- */
+const W = 270, H = 230, DEP = 250, FY = H / 2, ZB = -DEP / 2;
+const ROOMS = [
+  {id:'bed', name:'阿公房間', cx:-405, wall:'#F6E7C8', floor:'#C99D6B', side:'#E9D3A8'},
+  {id:'bath', name:'浴室', cx:-135, wall:'#DDEFF0', floor:'#B7D3D6', side:'#C9E3E5'},
+  {id:'liv', name:'客廳', cx:135, wall:'#F3DCC8', floor:'#B07A4C', side:'#E5C7AC'},
+  {id:'kit', name:'廚房', cx:405, wall:'#E8F0D8', floor:'#D7C3A3', side:'#D9E5C3'},
+];
+const R = Object.fromEntries(ROOMS.map(r => [r.id, r]));
+const house = $('#house');
+function plane(w, h, x, y, z, rot, style, html = '') {
+  const d = document.createElement('div');
+  d.className = 'pl';
+  d.style.cssText = `width:${w}px;height:${h}px;transform:translate3d(${x - w / 2}px,${y - h / 2}px,${z}px) ${rot};${style}`;
+  d.innerHTML = html;
+  house.appendChild(d);
+  return d;
+}
+const bbs = [];
+function stand(svg, w, h, x, z, extra = '') {
+  const d = document.createElement('div');
+  d.className = 'bb ' + extra;
+  d.style.width = w + 'px'; d.style.height = h + 'px';
+  d.innerHTML = svg;
+  d._p = {x, z, w, h};
+  house.appendChild(d);
+  bbs.push(d);
+  place(d);
+  return d;
+}
+let yaw = -12, pitch = -20, zoom = 0, fx = 0, fz = 0;
+function place(d) {
+  const p = d._p;
+  d.style.transform = `translate3d(${p.x - p.w / 2}px,${FY - p.h}px,${p.z}px) rotateY(${-yaw}deg)`;
+}
+function decal(svg, w, h, x, y, room) { // on back wall
+  plane(w, h, x, y, ZB + 1, '', '', svg);
+}
+// ground + base
+plane(1700, 900, 0, FY + 2, 60, 'rotateX(90deg)', 'background:radial-gradient(ellipse at center,#9BC25B 55%,rgba(134,173,73,0) 70%)');
+plane(W * 4 + 24, 26, 0, FY + 13, DEP / 2 + 1, '', 'background:#E9DCC6;border-radius:4px');
+plane(W * 4 + 24, DEP + 2, 0, FY + 1, 0, 'rotateX(90deg)', 'background:#D9C7AE');
+for (const r of ROOMS) {
+  plane(W, DEP, r.cx, FY, 0, 'rotateX(90deg)', `background:${r.floor};background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 2px,transparent 2px 34px)`);
+  const back = plane(W, H, r.cx, 0, ZB, '', `background:${r.wall}`, `<div class="sign">${r.name}</div>`);
+  r.back = back;
+  plane(W, DEP, r.cx, -H / 2, 0, 'rotateX(90deg)', 'background:#EFE6D8');
+}
+for (let i = 0; i <= 4; i++) {
+  const x = -W * 2 + i * W, outer = i === 0 || i === 4;
+  plane(DEP, H, x, 0, 0, 'rotateY(90deg)', `background:${outer ? '#F5EFE6' : ROOMS[Math.min(i, 3)].side};box-shadow:inset 0 0 0 ${outer ? 0 : 0}px #fff`);
+  plane(14, H + 14, x, -7, DEP / 2, '', 'background:#FFFFFF;border-radius:4px');
+}
+plane(W * 4 + 14, 14, 0, -H / 2 - 7, DEP / 2, '', 'background:#FFFFFF;border-radius:4px');
+// roof: two slopes
+const RW = W * 4 + 70;
+plane(RW, DEP + 30, 0, -H / 2 - 22, -10, 'rotateX(90deg)', 'background:#C9483A;background-image:repeating-linear-gradient(0deg,rgba(0,0,0,.1) 0 3px,transparent 3px 24px);border-radius:8px');
+plane(RW, 22, 0, -H / 2 - 11, -DEP / 2 - 25, '', 'background:#A8382C');
+plane(RW, 22, 0, -H / 2 - 11, DEP / 2 + 6, '', 'background:#C9483A;border-radius:6px');
+plane(RW, 90, 0, -H / 2 - 40, DEP / 2 + 2, '', 'clip-path:polygon(0 100%,50% 0,100% 100%);background:transparent');
+// wall decor
+const wd = (k, w, h, x, y) => plane(w, h, x, y, ZB + 1, '', '', A[k]);
+wd('window', 100, 82, R.bed.cx - 60, -40); wd('photo', 34, 42, R.bed.cx + 40, -52); wd('calendar', 40, 50, R.bed.cx + 92, -50);
+wd('mirror', 50, 60, R.bath.cx - 60, -44); wd('grab', 40, 40, R.bath.cx + 4, 20); wd('grab', 40, 40, R.bath.cx + 104, 4);
+wd('altar', 100, 42, R.liv.cx - 60, -78); wd('clock', 38, 38, R.liv.cx + 18, -48); wd('window', 96, 78, R.liv.cx + 76, -40);
+wd('door', 70, 140, R.kit.cx - 92, 14);
+// furniture (standing)
+stand(A.bed, 170, 92, R.bed.cx + 30, ZB + 52);
+stand(A.stand, 54, 60, R.bed.cx - 104, ZB + 40);
+stand(A.sink, 56, 80, R.bath.cx - 60, ZB + 38);
+stand(A.toilet, 52, 64, R.bath.cx + 20, ZB + 40);
+stand(A.shower, 60, 104, R.bath.cx + 96, ZB + 24);
+stand(A.chair, 50, 46, R.bath.cx + 94, ZB + 60);
+stand(A.tv, 110, 86, R.liv.cx - 70, ZB + 36);
+stand(A.sofa, 150, 72, R.liv.cx + 50, ZB + 70);
+stand(A.plant, 38, 76, R.liv.cx + 118, ZB + 40);
+stand(A.table, 90, 48, R.liv.cx - 6, 30);
+stand(A.counter, 170, 100, R.kit.cx + 6, ZB + 34);
+stand(A.fridge, 58, 132, R.kit.cx + 104, ZB + 50);
+const catEl = stand(A.cat, 54, 66, R.bed.cx + 74, ZB + 70, 'actor');
+
+// actors
+const ag = stand(A.ag_happy, 88, 112, R.liv.cx - 40, 40, 'actor');
+const hero = stand(A.hero0, 78, 98, R.liv.cx + 60, 70, 'actor');
+const aunt = stand(A.aunt, 74, 92, R.liv.cx + 110, 60, 'actor'); aunt.style.opacity = 0;
+const carer = stand(A.carer, 74, 92, 760, 60, 'actor'); carer.style.opacity = 0;
+for (const a of [ag, hero, carer, aunt]) { const e = document.createElement('div'); e.className = 'emote'; a.appendChild(e); a._em = e; }
+const SPOT = {
+  bed: {hero: [R.bed.cx - 40, 60], ag: [R.bed.cx - 110, 50]},
+  bath: {hero: [R.bath.cx - 10, 60], ag: [R.bath.cx + 70, 50]},
+  liv: {hero: [R.liv.cx + 50, 70], ag: [R.liv.cx - 40, 40]},
+  kit: {hero: [R.kit.cx - 30, 60], ag: [R.kit.cx + 50, 40]},
+  out: {hero: [700, 80]},
+  sofa: {hero: [R.liv.cx + 54, ZB + 96]},
+};
+function move(el, x, z) { el._p.x = x; el._p.z = z; place(el); }
+
+/* camera */
+const fit = $('#fit'), cam = $('#cam'), stage = $('#stage');
+let scale = 1;
+function camApply() {
+  cam.style.transform = `translateZ(${zoom}px) rotateX(${pitch}deg) rotateY(${yaw}deg) translate3d(${-fx}px,0,${-fz}px)`;
+  for (const b of bbs) place(b);
+}
+function resize() {
+  const r = stage.getBoundingClientRect();
+  scale = Math.min(r.width / 1180, r.height / 470);
+  fit.style.transform = `scale(${scale})`;
+}
+new ResizeObserver(resize).observe(stage);
+let drag = null;
+stage.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; drag = {x: e.clientX, y: e.clientY, yaw, pitch}; stage.classList.add('drag'); cam.classList.add('nodelay'); stage.setPointerCapture(e.pointerId); });
+stage.addEventListener('pointermove', e => {
+  if (!drag) return;
+  yaw = Math.max(-40, Math.min(40, drag.yaw + (e.clientX - drag.x) * 0.15));
+  pitch = Math.max(-32, Math.min(2, drag.pitch - (e.clientY - drag.y) * 0.12));
+  camApply();
+});
+const end = () => { drag = null; stage.classList.remove('drag'); cam.classList.remove('nodelay'); };
+stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
+stage.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(-300, Math.min(520, zoom - e.deltaY * 0.6)); camApply(); }, {passive: false});
+$('#zin').onclick = () => { zoom = Math.min(520, zoom + 140); camApply(); };
+$('#zout').onclick = () => { zoom = Math.max(-300, zoom - 140); camApply(); };
+$('#zreset').onclick = () => { yaw = -12; pitch = -20; zoom = 0; fx = 0; camApply(); };
+function focus(room) {
+  if (!room || room === 'out') { fx = 0; zoom = 0; }
+  else { fx = R[room === 'sofa' ? 'liv' : room].cx * 0.9; zoom = 430; }
+  camApply();
+}
+
+/* ---------- game state ---------- */
+const SLOTS = ['早上', '中午', '下午', '晚上'];
+const S = {day: 1, energy: 5, smile: 3, money: 4, trust: 2, safety: 2, help: 'none', helpDay: 0, flags: {}, plan: [null, null, null, null], running: false, sick: false, diary: [], stats: {care: 0, work: 0, rest: 0, help: 0, wake: 0, sick: 0, shop: 0, clinic: 0, out: 0}, mood: 'normal', sup: {diaper: 3, med: 10, food: 3}, delivery: 0, reg: null, busFull: 0, chapter: 1, wokeLast: false};
+const CARDS = {
+  rehab: {name: '陪阿公復健', kind: 'care', room: 'bed', e: -1, smile: 1, safety: 1, with: true, emo: 'ic_care', line: '陪阿公在床邊練習站起來，他咬著牙撐了十秒。'},
+  meal: {name: '備餐、陪吃飯', kind: 'care', room: 'kit', e: -1, smile: 1, with: true, emo: 'ic_care', line: '煮了稀飯，阿公吃了大半碗。'},
+  bath: {name: '協助洗澡', kind: 'care', room: 'bath', e: -1, safety: 1, trust: 1, with: true, emo: 'ic_care', line: '幫阿公洗澡。他一直說「我自己來」，但手抬不起來。'},
+  tv: {name: '一起看電視', kind: 'tv', room: 'liv', e: 0, smile: 1, with: true, emo: 'ic_tv', line: '陪阿公看了一集鄉土劇，他把劇情講給我聽。'},
+  work: {name: '進公司上班', kind: 'work', room: 'out', e: -1, money: 2, emo: 'ic_work', line: '在公司一直偷看手機，怕家裡有事。'},
+  nap: {name: '午睡一下', kind: 'rest', room: 'sofa', e: 1, emo: 'ic_rest', line: '在沙發上睡了一下，醒來阿公幫我蓋了被子。'},
+  call: {name: '打 1966', kind: 'help', room: 'liv', e: 0, emo: 'ic_help', line: '打了 1966 長照專線，照管專員說過幾天會來家裡評估。'},
+  market: {name: '去賣場採買', kind: 'care', room: 'out', e: -1, money: -1, emo: 'ic_cart', line: '推著購物車在賣場繞了一圈，尿布一大包，扛回家手好痠。'},
+  online: {name: '網購日用品', kind: 'care', room: 'liv', e: 0, money: -2, emo: 'ic_cart', line: '用手機下單了尿布跟食材，比較貴，還要等兩天。'},
+  clinic: {name: '陪阿公回診', kind: 'care', room: 'out', e: -2, emo: 'ic_care', line: ''},
+  carer: {name: '居服員來家裡', kind: 'help', room: 'bath', e: 1, emo: 'ic_help', line: ''},
+};
+const KCOL = {care: 'var(--care)', work: 'var(--work)', rest: 'var(--rest)', help: 'var(--help)', tv: 'var(--tv)'};
+const KNAME = {care: '照顧', work: '工作', rest: '休息', help: '幫手', tv: '陪伴'};
+function hand() {
+  const h = ['rehab', 'meal', 'bath', 'tv', 'work', 'nap', 'market', 'online'];
+  if (S.help === 'none') h.push('call');
+  if (S.help === 'trial' || S.help === 'ready') h.push('carer');
+  return h;
+}
+function cardDesc(k) {
+  const c = CARDS[k], p = [];
+  if (c.e) p.push(`電量 ${c.e > 0 ? '+' : '−'}${Math.abs(c.e)}`);
+  if (c.smile) p.push('笑臉 +');
+  if (c.money) p.push(c.money > 0 ? '收入 +' : '花錢');
+  if (k === 'market') p.push('補滿尿布、食材');
+  if (k === 'online') p.push('兩天後到貨');
+  if (k === 'call') p.push('申請居服員');
+  if (k === 'carer') p.push(S.help === 'trial' ? '磨合期：效果減半' : '幫你顧一段時間');
+  return p.join('・') || '—';
+}
+const MOOD = {good: ['精神好', '#3E9C6B'], normal: ['普通', '#4A5D72'], tired: ['今天沒力氣', '#E07A3E']};
+const SUPN = {diaper: '尿布', med: '藥', food: '食材'};
+const TRN = {bus: '復康巴士', taxi: '無障礙計程車', family: '大姑開車'};
+function supState(k) { const n = S.sup[k], low = k === 'med' ? 3 : 1; return n > low ? ['夠', '#3E9C6B'] : n > 0 ? ['快沒了', '#E0A526'] : ['沒了', '#D9534F']; }
+function renderSup() {
+  $('#sup').innerHTML = Object.keys(SUPN).map(k => { const [t, c] = supState(k); return `<span style="background:${c}">${SUPN[k]}${t === '夠' ? '' : t}</span>`; }).join('');
+  const [mt, mc] = MOOD[S.mood]; $('#moodT').textContent = mt; $('#moodT').style.color = mc;
+}
+function rollMood() {
+  if (S.sup.med <= 0) { S.mood = 'tired'; S.diary.push('<span class="soft">藥吃完了，阿公一整天都沒精神。</span>'); return; }
+  const r = Math.random();
+  S.mood = r < 0.3 ? 'good' : r < (S.wokeLast ? 0.55 : 0.75) ? 'normal' : 'tired';
+  if (S.mood === 'tired') S.diary.push('<span class="soft">' + ['阿公說傷口在痛，今天沒什麼力氣。', '阿公昨晚沒睡好，一直打瞌睡。', '阿公今天話很少，好像心情不太好。'][Math.floor(Math.random() * 3)] + '</span>');
+  if (S.mood === 'good') S.diary.push('<span class="soft">早上阿公精神很好，還哼了歌。</span>');
+}
+function walletState() { return S.money >= 4 ? ['足夠', '#3E9C6B'] : S.money >= 2 ? ['吃緊', '#E0A526'] : ['告急', '#D9534F']; }
+function helpText() { return {none: '還沒申請', applied: `申請中・還要 ${Math.max(0, S.helpDay - S.day)} 天`, trial: '磨合期', ready: '已上手'}[S.help]; }
+
+/* ---------- render ---------- */
+const faceExpr = ['pain', 'blank', 'normal', 'happy', 'happy'];
+function hud(curSlot = -1) {
+  $('#dayT').textContent = `第 ${S.day} 天`;
+  $('#slotInd').innerHTML = SLOTS.map((s, i) => `<i class="${i === curSlot ? 'on' : i < curSlot ? 'done' : ''}">${s}</i>`).join('');
+  $('#faces').innerHTML = faceExpr.map((e, i) => `<span class="${i === S.smile ? 'on' : ''}">${A['face_' + e]}</span>`).join('');
+  const col = S.energy >= 4 ? '#3E9C6B' : S.energy === 3 ? '#E0A526' : S.energy === 2 ? '#E07A3E' : '#D9534F';
+  $('#batt').innerHTML = [0, 1, 2, 3, 4].map(i => `<i style="background:${i < S.energy ? col : '#EEF3F8'}"></i>`).join('');
+  const [wt, wc] = walletState();
+  $('#wallet').textContent = wt; $('#wallet').style.color = wc;
+  $('#helpT').textContent = helpText();
+  renderSup();
+  setHero();
+  setAgong();
+  document.querySelectorAll('.calnum').forEach(n => n.textContent = S.day);
+}
+function setHero() {
+  const t = Math.max(0, Math.min(4, 5 - S.energy));
+  if (hero._t !== t) { hero._t = t; hero.firstElementChild.remove(); hero.insertAdjacentHTML('afterbegin', A['hero' + t]); }
+}
+function setAgong(expr) {
+  const e = expr || (S.smile >= 3 ? 'happy' : S.smile === 2 ? 'normal' : S.smile === 1 ? 'blank' : 'accident');
+  if (ag._e !== e) { ag._e = e; ag.firstElementChild.remove(); ag.insertAdjacentHTML('afterbegin', A['ag_' + e]); }
+}
+function tray() {
+  $('#slots').innerHTML = S.plan.map((k, i) => {
+    if (k === 'clinic2') return `<button class="slot filled" data-i="${i}" style="background:var(--care)" aria-label="${SLOTS[i]}：回診"><b>${SLOTS[i]}</b><span class="ic">${A.ic_care}</span>（回診中）</button>`;
+    if (!k) return `<button class="slot" data-i="${i}" aria-label="${SLOTS[i]}，空"><b>${SLOTS[i]}</b>點下方卡片放進來</button>`;
+    const c = CARDS[k];
+    return `<button class="slot filled" data-i="${i}" style="background:${KCOL[c.kind]}" aria-label="${SLOTS[i]}：${c.name}，點一下拿掉"><b>${SLOTS[i]}</b><span class="ic">${A[c.emo]}</span>${c.name}</button>`;
+  }).join('');
+  $('#hand').innerHTML = hand().map(k => {
+    const c = CARDS[k];
+    const chip = k === 'carer' ? `<span class="chip">${S.help === 'trial' ? '磨合期' : '已上手'}</span>` : '';
+    return `<button class="card" data-k="${k}" ${S.running || !S.plan.includes(null) ? 'disabled' : ''}><div class="top" style="background:${KCOL[c.kind]}"><span class="ic">${A[c.emo]}</span>${KNAME[c.kind]}</div><div class="bd"><b>${c.name}</b><small>${cardDesc(k)}</small>${chip}</div></button>`;
+  }).join('');
+  $('#go').disabled = S.running || S.plan.includes(null);
+  const free = S.plan.filter(x => !x).length;
+  if (!S.running) $('#dayS').textContent = free ? `還有 ${free} 個時段沒排` : '排好了，按「開始這一天」';
+}
+$('#hand').addEventListener('click', e => {
+  const b = e.target.closest('.card'); if (!b || b.disabled) return;
+  const i = S.plan.indexOf(null); if (i < 0) return;
+  S.plan[i] = b.dataset.k; tray();
+});
+$('#slots').addEventListener('click', e => {
+  const b = e.target.closest('.slot'); if (!b || S.running) return;
+  if ((S.plan[+b.dataset.i] || '').startsWith('clinic')) { toast([['回診日是固定行程，拿不掉', '#4A5D72']]); return; }
+  S.plan[+b.dataset.i] = null; tray();
+});
+function toast(items) {
+  const t = $('#toast');
+  t.innerHTML = items.map(([txt, col]) => `<span style="color:${col}">${esc(txt)}</span>`).join('');
+  t.style.display = 'flex';
+}
+function emote(el, key, ms = 1400) {
+  el._em.innerHTML = A[key] ? A[key].replaceAll('#FFFFFF', '#E07A6E') : esc(key);
+  el._em.classList.add('show');
+  setTimeout(() => el._em.classList.remove('show'), ms);
+}
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const LIGHT = [['#FFFFFF', '#CFE8F7'], ['#FFFDF6', '#D6ECF8'], ['#FFE6C2', '#F7D2B0'], ['#7F8FC4', '#3B4C7E']];
+function light(i) {
+  const [tint, sky] = i === 'night' ? ['#55639A', '#24345C'] : LIGHT[i];
+  $('#tint').style.background = tint;
+  $('#glow').style.opacity = i === 'night' || i === 3 ? 1 : 0;
+  stage.style.background = `linear-gradient(${sky},${sky} 60%,#9BC25B 60.2%,#86AD49)`;
+}
+
+/* ---------- day loop ---------- */
+function apply(fx) {
+  const out = [];
+  const add = (key, v, label, pos, neg) => { if (!v) return; S[key] += v; out.push([`${label} ${v > 0 ? '+' : '−'}${Math.abs(v)}`, v > 0 ? pos : neg]); };
+  add('energy', fx.e, '電量', '#3E9C6B', '#D9534F');
+  add('smile', fx.smile, '笑臉', '#E08E2B', '#7D8794');
+  add('money', fx.money, '錢包', '#3E9C6B', '#D9534F');
+  S.trust += fx.trust || 0; S.safety += fx.safety || 0;
+  S.energy = Math.max(0, Math.min(5, S.energy)); S.smile = Math.max(0, Math.min(4, S.smile)); S.money = Math.max(0, Math.min(8, S.money));
+  if (out.length) toast(out);
+}
+async function runCard(k, i) {
+  const c = CARDS[k];
+  hud(i); light(i);
+  const room = c.room;
+  let fx = {e: c.e, smile: c.smile, money: c.money, trust: c.trust, safety: c.safety};
+  let line = c.line;
+  if (k === 'clinic') return runClinic();
+  if (k === 'market') { S.sup.diaper = 4; S.sup.food = 4; S.stats.shop++; }
+  if (k === 'online') { S.delivery = S.day + 2; S.stats.shop++; }
+  if (k === 'meal' && S.sup.food <= 0) { fx.money = -1; fx.smile = 0; line = '冰箱空了，只好叫外送。阿公嫌便當太鹹，吃沒幾口。'; }
+  if ((k === 'rehab' || k === 'bath') && S.mood !== 'normal') {
+    if (S.mood === 'good') { fx.smile = (fx.smile || 0) + 1; line += '今天他精神很好，還多撐了一下。'; }
+    else if (Math.random() < 0.5) { fx = {e: 0}; line = k === 'rehab' ? '阿公說今天不想動。我們只坐在床邊聊了一下。' : '阿公說今天不想洗，明天再說。我沒有勉強他。'; }
+    else { fx.smile = 0; line += '他很沒力氣，做到一半就停了。'; }
+  }
+  if (k === 'call') { S.help = 'applied'; S.helpDay = S.day + 2; }
+  if (k === 'carer') {
+    const half = S.help === 'trial';
+    fx = half ? {e: 1, smile: 0, trust: 0} : {e: 1, smile: 1, safety: 1};
+    line = half ? '居服員第一次幫阿公洗澡，阿公一直板著臉。至少我喘了口氣。' : '居服員阿美來了，阿公會跟她開玩笑了。';
+    carer.style.opacity = 1; move(carer, 760, 60); await wait(50);
+    move(carer, SPOT.bath.hero[0], SPOT.bath.hero[1]); move(ag, SPOT.bath.ag[0], SPOT.bath.ag[1]);
+    move(hero, SPOT.sofa.hero[0], SPOT.sofa.hero[1]);
+    focus('bath'); await wait(1300); emote(carer, 'ic_help'); emote(ag, half ? '…' : 'ic_care'); await wait(1500);
+    move(carer, 760, 60); await wait(900); carer.style.opacity = 0;
+    focus(null);
+  } else {
+    const sp = SPOT[room];
+    hero.style.opacity = 1;
+    move(hero, sp.hero[0], sp.hero[1]);
+    if (c.with && SPOT[room].ag) move(ag, sp.ag[0], sp.ag[1]);
+    focus(room);
+    await wait(1200);
+    if (room === 'out') hero.style.opacity = 0;
+    emote(room === 'out' ? ag : hero, room === 'out' ? '…' : c.emo);
+    if (c.with) setTimeout(() => emote(ag, c.smile ? 'ic_care' : '…'), 500);
+    await wait(1500);
+    if (room === 'out') { move(hero, SPOT.liv.hero[0], SPOT.liv.hero[1]); await wait(300); hero.style.opacity = 1; }
+  }
+  apply(fx);
+  S.stats[c.kind === 'tv' ? 'care' : c.kind]++;
+  S.diary.push(line);
+  hud(i);
+  await wait(700);
+  focus(null);
+  await wait(500);
+}
+async function runClinic() {
+  const tr = S.reg.tr;
+  move(hero, SPOT.out.hero[0], SPOT.out.hero[1]); move(ag, SPOT.out.hero[0] - 60, SPOT.out.hero[1]);
+  focus(null); await wait(1300); hero.style.opacity = 0; ag.style.opacity = 0;
+  toast([['等了三小時，看診三分鐘', '#4A5D72']]);
+  await wait(2000);
+  S.sup.med = 10; S.stats.clinic++;
+  const trLine = {bus: Math.random() < 0.4 ? '復康巴士晚了二十分鐘，司機一直說歹勢。' : '復康巴士準時到，司機幫忙把輪椅推上升降台。', taxi: '叫了無障礙計程車。方便是方便，車資好貴。', family: '大姑請假開車載我們，路上一直在接公司電話。'}[tr];
+  S.diary.push(trLine, '在醫院等了三個小時，醫生看了三分鐘，說恢復得還可以。領了一個月的藥。');
+  if (tr === 'family') S.diary.push('<span class="soft">下車時大姑說：「下次早點講，我才好請假。」</span>');
+  S.reg = null;
+  move(hero, SPOT.liv.hero[0], SPOT.liv.hero[1]); move(ag, SPOT.liv.ag[0], SPOT.liv.ag[1]);
+  await wait(400); hero.style.opacity = 1; ag.style.opacity = 1;
+  apply({e: tr === 'family' ? -1 : -2, money: tr === 'taxi' ? -2 : 0, safety: 1, trust: tr === 'family' ? -1 : 0});
+  hud(1); await wait(900);
+}
+async function runDay() {
+  S.running = true; tray();
+  $('#dayS').textContent = '一天正在過去';
+  for (let i = 0; i < 4; i++) {
+    if (S.plan[i] !== 'clinic2') await runCard(S.plan[i], i);
+    if (S.energy <= 0) { await collapse(); return; }
+    if (i === 1) await eventFor(S.day);
+    if (S.energy <= 0) { await collapse(); return; }
+  }
+  await night();
+}
+async function collapse() {
+  hud(3);
+  emote(hero, '…', 2000);
+  S.diary.push('<span class="mem">撐不住了。眼前一黑，醒來時大姑已經從台北趕回來。</span>');
+  S.sick = true; S.stats.sick++;
+  await wait(1600);
+  await night(true);
+}
+async function night(sick = false) {
+  light('night'); hud(4);
+  move(ag, SPOT.bed.ag[0], SPOT.bed.ag[1]); move(hero, SPOT.liv.hero[0], SPOT.liv.hero[1]); setAgong('sleep');
+  focus('bed'); await wait(1400);
+  const lines = [];
+  if (!sick) {
+    const wakeP = S.safety < 3 ? 0.55 : 0.3;
+    S.wokeLast = false;
+    if (Math.random() < wakeP) {
+      S.wokeLast = true;
+      emote(ag, '!'); await wait(700); move(hero, SPOT.bed.hero[0], SPOT.bed.hero[1]); await wait(1200);
+      S.energy = Math.max(0, S.energy - 1); S.stats.wake++;
+      lines.push('半夜三點，阿公叫我。他想上廁所，又不想吵醒我。');
+      toast([['電量 −1', '#D9534F']]);
+      await wait(900);
+    }
+  }
+  if (S.sup.diaper <= 0 || (S.flags.cheapDiaper && Math.random() < 0.25)) {
+    lines.push(S.sup.diaper <= 0 ? '半夜阿公尿濕了，才發現尿布沒了。只好拿毛巾先墊著，床單洗到兩點。' : '便宜的尿布漏了，半夜起來換床單。');
+    S.energy = Math.max(0, S.energy - 1); S.smile = Math.max(0, S.smile - 1);
+    toast([['半夜換床單：電量 −1', '#D9534F']]);
+  }
+  for (const k of Object.keys(SUPN)) S.sup[k] = Math.max(0, S.sup[k] - 1);
+  if (S.sup.food === 0) lines.push('<span class="soft">冰箱快空了，明天得想辦法補。</span>');
+  focus(null);
+  S.smile = Math.max(0, S.smile - 1);
+  S.money -= 1;
+  const [wt] = walletState();
+  if (wt === '告急') lines.push('<span class="soft">繳了醫藥費跟計程車錢，錢包快見底了。</span>');
+  showDiary(lines, sick);
+}
+function showDiary(extra, sick) {
+  const mem = [];
+  if (S.flags.walk && S.day >= 5 && S.day < 7 && !S.flags.walkDone && !S.flags.missed) mem.push('<span class="mem">（我答應過他，週末要陪他去公園。）</span>');
+  if (S.flags.chair && S.day >= 6) mem.push('<span class="mem">他把那張修好的小椅子擺在床邊。</span>');
+  const uniq = [...new Set(S.diary)];
+  $('#dibox').innerHTML = `<div class="diary"><div class="dt">第 ${S.day} 天・晚上</div>${uniq.map(l => `<div>${l}</div>`).join('')}${extra.map(l => `<div>${l}</div>`).join('')}${mem.map(l => `<div>${l}</div>`).join('')}</div>
+  <div class="row"><button class="btn" id="sleep">${S.day >= 14 ? '看看這兩週' : '睡覺'}</button></div>`;
+  $('#dim').classList.add('open');
+  $('#sleep').onclick = () => { $('#dim').classList.remove('open'); nextDay(sick); };
+}
+function nextDay(sick) {
+  if (S.day >= 14) return ending();
+  S.day++;
+  S.energy = sick ? 3 : Math.min(5, S.energy + 2);
+  if (S.help === 'applied' && S.day >= S.helpDay) { S.help = 'trial'; S.trialEnd = S.day + 2; }
+  else if (S.help === 'trial' && S.day >= S.trialEnd) S.help = 'ready';
+  S.diary = []; S.plan = [null, null, null, null]; S.running = false;
+  if (S.day === 8) S.chapter = 2;
+  if (S.delivery && S.day >= S.delivery) { S.sup.diaper = 5; S.sup.food = 5; S.delivery = 0; S.diary.push('網購的尿布跟食材到了，門口堆了好幾箱。'); }
+  rollMood();
+  if (S.reg && S.reg.day === S.day) { S.plan[0] = 'clinic'; S.plan[1] = 'clinic2'; }
+  light(0); setAgong(); move(ag, SPOT.liv.ag[0], SPOT.liv.ag[1]); move(hero, SPOT.liv.hero[0], SPOT.liv.hero[1]);
+  hud(-1);
+  if (S.sick) return sickDay();
+  $('#dayS').textContent = '排好今天的行程';
+  tray();
+}
+async function sickDay() {
+  S.sick = false;
+  if (S.reg && S.reg.day === S.day) { S.reg = null; S.diary.push('<span class="mem">今天本來要回診，也錯過了，得重新掛號。</span>'); }
+  S.running = true; tray();
+  $('#dayS').textContent = '你病倒了，今天大姑代班';
+  aunt.style.opacity = 1; move(aunt, SPOT.liv.hero[0] + 40, 70);
+  move(hero, SPOT.sofa.hero[0], SPOT.sofa.hero[1]);
+  focus('liv'); await wait(1300);
+  emote(aunt, '…'); setTimeout(() => emote(ag, '!'), 600); await wait(1600);
+  apply({smile: -1, money: -1, trust: -1});
+  S.diary.push('大姑請假回來顧一天。她不知道阿公的藥要磨碎，阿公氣到不肯吃飯。', '她走的時候說：「你怎麼不早點講？」');
+  await wait(1200); focus(null); aunt.style.opacity = 0;
+  for (let i = 0; i < 4; i++) { hud(i); light(i); await wait(450); }
+  S.energy = 4;
+  await night(true);
+}
+
+/* ---------- events ---------- */
+const EV = {
+  1: () => ({who: '阿公', face: 'normal', say: '「我的機車鑰匙咧？我自己騎去巷口買報紙就好。」', note: '（台語配音・繁中字幕）', ch: [
+    {t: '把鑰匙收起來，陪他走路過去', s: '電量 −1，答應週末陪他去公園', fx: {e: -1, safety: 1}, flag: 'walk', d: '鑰匙收進抽屜。我推著輪椅陪他去巷口，答應他週末去公園。'},
+    {t: '請隔壁阿伯順路幫忙買', s: '欠一份人情', fx: {}, d: '隔壁阿伯幫忙買了報紙。阿公嘴上說「免啦」，其實很高興有人來。'},
+    {t: '讓他自己去，叮嚀慢慢來', s: '他會很開心，但你一直看時鐘', fx: {smile: 1, safety: -1}, flag: 'rode', d: '他堅持自己推輪椅出門。我站在門口，一直看時鐘。'}]}),
+  2: () => ({who: '大姑（家庭群組）', face: null, say: '「爸最近還好嗎？我先轉 5000 過去，你辛苦了。」', note: '大姑住台北，平常走不開。', ch: [
+    {t: '收下，回她一句謝謝', s: '錢包 +2', fx: {money: 2}, d: '大姑轉了錢。我回了一張謝謝的貼圖，打了很長一段話又刪掉。'},
+    {t: '拜託她週末回來顧半天', s: '錢包 +1，她會想辦法', fx: {money: 1, trust: 1}, flag: 'askAunt', d: '我第一次開口請大姑回來。她說會想辦法。'}]}),
+  3: () => S.help === 'none' ? ({who: '阿公', face: 'pain', say: '「哎喲……」浴室傳來一聲悶響。阿公扶著洗手台，差點從輪椅滑下來。', note: '這次沒事，但下次呢？', ch: [
+    {t: '請人來加裝扶手', s: '錢包 −1，以後安全一點', fx: {money: -1, safety: 1}, d: '找師傅來裝了扶手。阿公嘴上說浪費錢，晚上自己扶著試了好幾次。'},
+    {t: '以後洗澡都陪在旁邊', s: '電量 −1', fx: {e: -1, safety: 1, trust: 1}, d: '我跟阿公說，以後洗澡我都在。他沉默了很久，說「麻煩你了」。'},
+    {t: '打 1966 問問看有什麼資源', s: '開始申請居服員', fx: {}, help: true, d: '打了 1966。原來可以申請居服員，還有扶手補助。早知道就好了。'}]})
+    : ({who: '阿公', face: 'accident', say: '「我不要外人幫我洗澡！我自己會洗！」', note: '居服員第一次來，阿公很抗拒。', ch: [
+    {t: '陪在旁邊，讓他慢慢習慣', s: '電量 −1，磨合會快一點', fx: {e: -1, trust: 1}, quick: true, d: '我陪在浴室門口，跟居服員一起哄他。洗完他說：「水溫還可以。」'},
+    {t: '先順著他，今天我自己幫他洗', s: '電量 −1，笑臉 +1', fx: {e: -1, smile: 1}, d: '今天還是我幫他洗。他偷偷鬆了口氣，我也是。'}]}),
+  4: () => ({who: '阿公', face: 'blank', say: '「阿……阿明啊，你今天沒上班？」他叫錯了我的名字，轉頭卻喊得出「麻糬，來」。', note: '溫暖小插曲', ch: [
+    {t: '笑著應一聲「嘿，我在」', s: '笑臉 +1', fx: {smile: 1}, d: '阿公今天叫我阿明。我應了。麻糬趴在他腳邊，好像什麼都知道。'}]}),
+  5: () => ({who: '阿公', face: 'happy', say: '「這支椅仔腳搖搖的，你來，我教你按怎修。」', note: '阿公以前是木工。', ch: [
+    {t: '蹲下來一起修', s: '電量 −1，笑臉 +1，會被記得', fx: {e: -1, smile: 1}, flag: 'chair', d: '阿公教我把椅腳的榫頭敲緊。他的手在抖，眼睛卻很亮。'},
+    {t: '「下次吧，我今天好累。」', s: '', fx: {}, d: '他把螺絲起子放回盒子，說「嘛好」。'}]}),
+  6: () => ({who: '主管（電話）', face: null, say: '「這週末可以來加班嗎？案子趕不完。」', note: S.flags.walk ? '你答應過阿公，週末要陪他去公園。' : '', ch: [
+    {t: '答應加班', s: '錢包 +2，電量 −1', fx: {money: 2, e: -1}, flag: 'missed', d: '答應了加班。掛掉電話，阿公在客廳問：「你週末有閒嗎？」'},
+    {t: '婉拒，說家裡有長輩要照顧', s: '主管停了一下，說好', fx: {}, d: '我第一次跟主管說家裡的事。他停了一下，說：「好，你先顧家裡。」'}]}),
+  7: () => S.flags.missed ? ({who: '阿公', face: 'blank', say: '「你上次也說要來……無要緊啦，你去忙。」', note: '故事記憶：你答應過，但週末去加班了。', ch: [
+    {t: '下班後推他去巷口繞一圈', s: '電量 −1，笑臉 +1', fx: {e: -1, smile: 1}, d: '下班後天都黑了，我還是推他去巷口繞了一圈。他說路燈很亮。'},
+    {t: '「對不起，下次一定。」', s: '', fx: {}, d: '我又說了一次「下次」。他點點頭，沒有看我。'}]})
+    : S.flags.walk ? ({who: '阿公', face: 'happy', say: '「今天要去公園，對不對？你上次答應我的。」', note: '故事記憶：第 1 天的承諾。', ch: [
+    {t: '推輪椅去公園', s: '電量 −1，笑臉 +2', fx: {e: -1, smile: 2}, done: true, d: '我們去了公園。他看著打太極的阿伯們，說等腳好了也要去。'}]})
+    : ({who: '阿公', face: 'normal', say: '「天氣這麼好，我想去外面曬太陽。」', note: '', ch: [
+    {t: '推他到門口曬太陽', s: '笑臉 +1', fx: {smile: 1}, d: '推阿公到門口曬太陽。麻糬也跟出來，躺在他腳邊。'}]}),
+  8: () => ({who: '阿公', face: 'normal', say: `「這包藥仔食了，賰無幾包啊。」藥袋只剩 ${S.sup.med} 天份。`, note: '第二章：回診前要先掛號，還要想好怎麼去醫院。', ch: S.reg ? [
+    {t: '「已經掛好了，再撐幾天。」', s: '', fx: {}, d: '跟阿公說已經掛好號了。他點點頭，把藥袋收好。'}] : [
+    {t: '我來掛號（打開冰箱行事曆）', s: '自己選交通方式', fx: {}, fridge: true, d: '藥快吃完了，得趕快掛號，還要想好怎麼去醫院。'},
+    {t: '請大姑幫忙掛號、順便開車', s: '省事，但她要請假', fx: {}, reg: 'family', d: '傳訊息請大姑幫忙掛號。她回：「好，我再請假載。」'}]}),
+  9: () => ({who: '隔壁阿姨', face: null, say: '「阮後壁園仔種的高麗菜，提兩粒予恁阿爸食。」', note: '', ch: [
+    {t: '收下，回送一盒水果', s: '食材補一些，錢包 −1', fx: {money: -1}, food: 2, d: '隔壁阿姨送了高麗菜，我回送一盒水果。阿公說她年輕時常來家裡泡茶。'},
+    {t: '收下，說聲多謝', s: '食材補一些', fx: {}, food: 2, d: '收下隔壁阿姨的高麗菜。原來鄰居一直有在關心。'}]}),
+  10: () => ({who: '阿公', face: 'happy', say: '「今仔日腳較有力，我想欲試看覓，無坐輪椅行幾步仔。」', note: S.mood === 'tired' ? '可是他今天看起來沒什麼力氣……' : '', ch: [
+    {t: '扶著他走五步', s: '電量 −1，笑臉 +2，有點冒險', fx: {e: -1, smile: 2, safety: -1}, d: '我扶著阿公走了五步。他說「我會行啊」，眼眶紅紅的。'},
+    {t: '先在床邊扶著站就好', s: '安全第一，笑臉 +1', fx: {smile: 1, safety: 1}, d: '我們只在床邊練站。他有點失望，但沒有說什麼。'}]}),
+  11: () => ({who: '藥局老闆', face: null, say: '「成人尿布換包裝，一包漲了五十。要不要試試看另一個牌子？」', note: '', ch: [
+    {t: '換便宜的牌子', s: '錢包 +1，可能比較容易漏', fx: {money: 1}, flag: 'cheapDiaper', d: '換了便宜的尿布。希望不要漏。'},
+    {t: '照舊用原本的', s: '', fx: {}, d: '還是買原本那個牌子。省這五十，半夜洗床單更累。'}]}),
+  12: () => S.flags.askAunt ? ({who: '大姑', face: null, say: '「這禮拜六我回去顧爸，你去睡一個下午。」', note: '故事記憶：第 2 天你開口請她回來。', ch: [
+    {t: '「謝謝，我真的需要。」', s: '電量 +2', fx: {e: 2}, d: '大姑回來了。我睡了一整個下午，醒來聽到她和阿公在客廳笑。'}]})
+    : ({who: '太太（電話）', face: null, say: '「你最近都沒睡好，聲音聽起來好累。週末我過去幫你顧半天？」', note: '', ch: [
+    {t: '「好，拜託你了。」', s: '電量 +1', fx: {e: 1}, d: '太太過來顧了半天。我才發現，自己已經好久沒有一個人走在路上。'},
+    {t: '「不用啦，我還可以。」', s: '', fx: {}, d: '我說我還可以。掛掉電話，在廚房站了很久。'}]}),
+  13: () => ({who: '阿公', face: 'blank', say: '「我想欲轉去庄跤看老厝……恁阿母種的彼欉樹，毋知猶佇咧無。」', note: '老家早就賣掉了，他好像忘了。', ch: [
+    {t: '「好，等腳好了我們一起回去看。」', s: '笑臉 +1', fx: {smile: 1}, d: '我答應阿公，等腳好了陪他回老家。我沒有說老家已經賣掉了。'},
+    {t: '拿出手機，找老家的舊照片給他看', s: '電量 −1，笑臉 +1', fx: {e: -1, smile: 1}, d: '翻出老家的舊照片。阿公指著那棵樹，講了一整個下午。'}]}),
+  14: () => ({who: '阿公', face: 'happy', say: '「這兩禮拜，辛苦你啊。」', note: '他說得很小聲，好像怕被你聽到。', ch: [
+    {t: '「不會啦，爸。」', s: '笑臉 +1', fx: {smile: 1}, d: '阿公說我辛苦了。我說不會。其實很累，但聽到那句話，好像又可以撐下去。'}]}),
+};
+function openFridge() {
+  const days = Array.from({length: 7}, (_, i) => S.day + i).filter(d => d <= 14);
+  const marks = d => [S.reg && S.reg.day === d ? '<em style="background:#E07A6E">回診</em>' : '', S.delivery === d ? '<em style="background:#3E7CB1">到貨</em>' : '', S.help === 'applied' && S.helpDay === d ? '<em style="background:#4FA3A5">居服員</em>' : '', d === 8 ? '<em style="background:#9AA6B2">第二章</em>' : ''].join('');
+  const sup = Object.keys(SUPN).map(k => { const [t, c] = supState(k); return `<li>${SUPN[k]}：<b style="color:${c}">${t}</b>${k === 'med' ? `（還有 ${S.sup.med} 天份）` : ''}</li>`; }).join('');
+  let reg;
+  if (S.chapter < 2) reg = '<p class="note">第 8 天（第二章）開放：掛號、回診與交通安排。藥還夠吃到那時候。</p>';
+  else if (S.reg) reg = `<p style="margin:0">已掛號：<b>第 ${S.reg.day} 天</b>早上回診，交通：<b>${TRN[S.reg.tr]}</b>。那天早上和中午會被回診佔掉。</p>`;
+  else reg = `<p style="margin:0 0 8px">掛號後兩天回診。先選好怎麼去醫院：</p><div class="trs">
+    <button data-tr="bus" ${S.busFull === S.day ? 'disabled' : ''}>復康巴士<small>${S.busFull === S.day ? '這個時段約滿了' : '便宜，要先預約，可能約不到'}</small></button>
+    <button data-tr="taxi">無障礙計程車<small>隨叫隨到，錢包 −2</small></button>
+    <button data-tr="family">請大姑開車<small>免費，但她要請假</small></button></div><p class="note" id="regMsg"></p>`;
+  $('#frbox').innerHTML = `<h2>冰箱行事曆</h2><div class="cal">${days.map(d => `<div class="${d === S.day ? 'today' : ''}"><b>${d}</b>${d === S.day ? '今天' : ''}${marks(d)}</div>`).join('')}</div>
+  <h3 style="margin:10px 0 4px">家用品</h3><ul style="margin:0 0 6px;padding-left:20px">${sup}</ul>${S.delivery ? `<p class="note" style="margin:0">網購第 ${S.delivery} 天到貨。</p>` : '<p class="note" style="margin:0">補貨：「去賣場採買」便宜但要出門；「網購」不用出門但比較貴，要等兩天。</p>'}
+  <h3 style="margin:14px 0 4px">掛號與回診</h3>${reg}<div class="row"><button class="btn alt" id="frClose">關上冰箱</button></div>`;
+  $('#frm').classList.add('open');
+  $('#frClose').onclick = () => $('#frm').classList.remove('open');
+  $('#frbox').querySelectorAll('[data-tr]').forEach(b => b.onclick = () => {
+    const tr = b.dataset.tr;
+    if (tr === 'bus' && Math.random() < 0.35) { S.busFull = S.day; openFridge(); $('#regMsg').textContent = '打去復康巴士，這個時段已經約滿了。換別的方式吧。'; return; }
+    S.reg = {day: S.day + 2, tr};
+    toast([[`掛號完成：第 ${S.reg.day} 天回診`, '#3E7CB1']]);
+    openFridge();
+  });
+}
+$('#fridgeBtn').onclick = openFridge;
+function eventFor(day) {
+  return new Promise(res => {
+    const ev = EV[day]();
+    move(ag, SPOT.liv.ag[0], SPOT.liv.ag[1]); move(hero, SPOT.liv.hero[0], SPOT.liv.hero[1]); focus('liv');
+    if (ev.face) setAgong(ev.face);
+    const pt = ev.face ? A['face_' + ev.face] : A.aunt;
+    $('#evbox').innerHTML = `<div class="ev"><div class="pt">${pt}</div><div><div class="who">${esc(ev.who)}</div><p class="say">${esc(ev.say)}</p>${ev.note ? `<div class="note">${esc(ev.note)}</div>` : ''}</div></div>
+      <div class="choices">${ev.ch.map((c, i) => `<button data-i="${i}">${esc(c.t)}${c.s ? `<small>${esc(c.s)}</small>` : ''}</button>`).join('')}</div>`;
+    setTimeout(() => $('#evm').classList.add('open'), 900);
+    $('#evbox').querySelector('.choices').onclick = async e => {
+      const b = e.target.closest('button'); if (!b) return;
+      const c = ev.ch[+b.dataset.i];
+      $('#evm').classList.remove('open');
+      if (c.flag) S.flags[c.flag] = true;
+      if (c.done) S.flags.walkDone = true;
+      if (c.help && S.help === 'none') { S.help = 'applied'; S.helpDay = S.day + 2; }
+      if (c.quick && S.help === 'trial') S.trialEnd = S.day + 1;
+      if (c.reg && !S.reg) S.reg = {day: S.day + 2, tr: c.reg};
+      if (c.food) S.sup.food += c.food;
+      if (c.fridge) setTimeout(openFridge, 1400);
+      apply(c.fx);
+      S.diary.push(c.d);
+      setAgong(); hud(1);
+      await wait(900); focus(null); await wait(400);
+      res();
+    };
+  });
+}
+
+/* ---------- ending ---------- */
+function ending() {
+  const helpLine = {none: '你一直沒有找幫手。很多家庭都是這樣，直到撐不住的那天。', applied: '你申請了居服員，可惜還沒等到她來。', trial: '居服員剛開始磨合，再過幾天就會輕鬆一點。', ready: '居服員已經上手了。你學會了：照顧不必一個人扛。'}[S.help];
+  const memLine = S.flags.walkDone ? '你兌現了第 1 天的承諾，陪他去了公園。' : S.flags.missed ? '你答應過的公園，最後沒能去成。' : '';
+  $('#endbox').innerHTML = `<span class="tag">試玩結束</span><h2>這兩週</h2>
+    <p class="lead">真實的照顧沒有「第 14 天」的結局，它會一直繼續下去。</p>
+    <div class="intro-art"><div>${A['ag_' + (S.smile >= 2 ? 'happy' : 'normal')]}</div><div>${A['hero' + Math.max(0, Math.min(4, 5 - S.energy))]}</div></div>
+    <div class="sum"><div><b>${S.stats.care}</b><small>次照顧與陪伴</small></div><div><b>${S.stats.work}</b><small>次上班</small></div><div><b>${S.stats.rest}</b><small>次休息</small></div><div><b>${S.stats.wake}</b><small>次半夜被叫醒</small></div><div><b>${S.stats.sick}</b><small>次病倒</small></div><div><b>${S.stats.shop}</b><small>次採買</small></div><div><b>${S.stats.clinic}</b><small>次陪回診</small></div></div>${S.stats.clinic ? '' : '<p style="margin:0 0 6px;color:#D9534F">這兩週沒能陪阿公回診，藥也斷了幾天。</p>'}
+    <p style="margin:0 0 6px">${helpLine}</p>${memLine ? `<p style="margin:0 0 6px;color:#3E7CB1">${memLine}</p>` : ''}
+    <p style="margin:0;font-size:13px;color:#7D8794">如果你身邊有人正在照顧家人：長照專線 1966，可以從這裡開始。</p>
+    <div class="row"><button class="btn" id="again">再玩一次</button></div>`;
+  $('#endm').classList.add('open');
+  $('#again').onclick = () => location.reload();
+}
+
+/* ---------- start ---------- */
+$('#introAg').innerHTML = A.ag_happy; $('#introHero').innerHTML = A.hero0; $('#introCat').innerHTML = A.cat;
+$('#go').onclick = () => runDay();
+$('#start').onclick = () => { $('#intro').classList.remove('open'); };
+light(0); resize(); camApply(); hud(-1); tray();
+}
+</script>
+</body>
+</html>
