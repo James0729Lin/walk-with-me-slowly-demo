@@ -91,6 +91,20 @@ button:focus-visible{outline:3px solid #F2A541;outline-offset:2px}
 .trs button[disabled]{opacity:.4;cursor:not-allowed;background:#EEF3F8;color:inherit}
 .note{font-size:12px;color:#7D8794}
 h3{font-size:16px}
+/* walk mode */
+.walking>svg{animation:bob .3s ease-in-out infinite alternate}
+@keyframes bob{to{translate:0 -7px}}
+.act{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:#fff;border-radius:18px;padding:10px;display:none;gap:8px;flex-wrap:wrap;justify-content:center;max-width:94%;box-shadow:0 0 0 4px #fff,0 6px 0 4px rgba(0,0,0,.15);z-index:6}
+.act.open{display:flex}
+.act .at{width:100%;text-align:center;font-weight:900;font-size:14px;color:#E08E2B}
+.act button{text-align:left;padding:8px 12px;border-radius:12px;background:#EEF3F8;border-left:6px solid #9AA6B2;min-width:120px}
+.act button:hover{background:#DCE7F2}
+.act button b{display:block;font-size:14px}.act button small{font-size:11px;color:var(--sub)}
+.act button.x{border-left-color:#EEF3F8}
+.wtip{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:#F2A541;color:#fff;font-weight:900;font-size:14px;padding:6px 16px;border-radius:999px;display:none;white-space:nowrap;z-index:6;box-shadow:0 3px 0 rgba(0,0,0,.15)}
+.walkmode .hand,.walkmode #go{display:none}
+.walkmode .tray{grid-template-columns:auto}
+[data-int]{cursor:pointer}
 /* modals */
 .modal{position:fixed;inset:0;background:rgba(29,43,58,.5);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
 .modal.open{display:flex}
@@ -141,7 +155,8 @@ h2{margin:0 0 6px;font-size:28px;line-height:1.15;font-weight:900}
   <main id="stage" aria-label="娃娃屋場景，可拖曳轉動">
     <div id="fit"><div id="cam"><div id="house"></div></div></div>
     <div id="tint"></div><div id="glow"></div>
-    <div class="hint">拖曳轉動娃娃屋・滾輪縮放</div>
+    <div class="hint" id="hint">拖曳轉動娃娃屋・滾輪縮放</div>
+    <div class="act" id="act"></div><div class="wtip" id="wtip"></div>
     <div class="camctl"><button id="zin" aria-label="拉近">＋</button><button id="zout" aria-label="拉遠">－</button><button id="zreset" aria-label="重設視角">⟲</button></div>
   </main>
   <section class="tray">
@@ -159,7 +174,8 @@ h2{margin:0 0 6px;font-size:28px;line-height:1.15;font-weight:900}
   <p class="lead">車禍後三個月，阿公出院回家了，從此要坐輪椅。你是他的女婿，住得最近，照顧的事自然落到你身上。</p>
   <div class="intro-art"><div id="introAg"></div><div id="introHero"></div><div id="introCat" style="width:80px"></div></div>
   <p style="margin:0;font-size:15px">每天早上，從下方的卡片排好 4 個時段：照顧、上班、休息，或找幫手。電量用完會病倒；錢包見底，日子也不好過。試玩共 14 天：東西會用完，記得看右上角的冰箱行事曆；第 8 天起要自己掛號、安排交通陪阿公回診。</p>
-  <div class="row"><button class="btn" id="start">開始第 1 天</button></div>
+  <p style="margin:10px 0 0;font-size:14px;color:var(--sub)"><b>排卡模式</b>：一早把四個時段排好，看一天過去。<br><b>走動模式</b>：自己控制主角，點地板走路、點阿公聊天、點家具做事。</p>
+  <div class="row"><button class="btn alt" id="start">排卡模式</button><button class="btn" id="startWalk">走動模式（新）</button></div>
 </div></div>
 <div class="modal" id="evm"><div class="box" id="evbox"></div></div>
 <div class="modal" id="dim"><div class="box" id="dibox"></div></div>
@@ -211,12 +227,14 @@ function place(d) {
 function decal(svg, w, h, x, y, room) { // on back wall
   plane(w, h, x, y, ZB + 1, '', '', svg);
 }
+function tag(el, k) { el.dataset.int = k; return el; }
 // ground + base
 plane(1700, 900, 0, FY + 2, 60, 'rotateX(90deg)', 'background:radial-gradient(ellipse at center,#9BC25B 55%,rgba(134,173,73,0) 70%)');
 plane(W * 4 + 24, 26, 0, FY + 13, DEP / 2 + 1, '', 'background:#E9DCC6;border-radius:4px');
 plane(W * 4 + 24, DEP + 2, 0, FY + 1, 0, 'rotateX(90deg)', 'background:#D9C7AE');
 for (const r of ROOMS) {
-  plane(W, DEP, r.cx, FY, 0, 'rotateX(90deg)', `background:${r.floor};background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 2px,transparent 2px 34px)`);
+  const fl = plane(W, DEP, r.cx, FY, 0, 'rotateX(90deg)', `background:${r.floor};background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 2px,transparent 2px 34px)`);
+  fl.classList.add('floor'); fl.dataset.cx = r.cx;
   const back = plane(W, H, r.cx, 0, ZB, '', `background:${r.wall}`, `<div class="sign">${r.name}</div>`);
   r.back = back;
   plane(W, DEP, r.cx, -H / 2, 0, 'rotateX(90deg)', 'background:#EFE6D8');
@@ -238,20 +256,20 @@ const wd = (k, w, h, x, y) => plane(w, h, x, y, ZB + 1, '', '', A[k]);
 wd('window', 100, 82, R.bed.cx - 60, -40); wd('photo', 34, 42, R.bed.cx + 40, -52); wd('calendar', 40, 50, R.bed.cx + 92, -50);
 wd('mirror', 50, 60, R.bath.cx - 60, -44); wd('grab', 40, 40, R.bath.cx + 4, 20); wd('grab', 40, 40, R.bath.cx + 104, 4);
 wd('altar', 100, 42, R.liv.cx - 60, -78); wd('clock', 38, 38, R.liv.cx + 18, -48); wd('window', 96, 78, R.liv.cx + 76, -40);
-wd('door', 70, 140, R.kit.cx - 92, 14);
+tag(wd('door', 70, 140, R.kit.cx - 92, 14), 'door').dataset.x = R.kit.cx - 92;
 // furniture (standing)
-stand(A.bed, 170, 92, R.bed.cx + 30, ZB + 52);
-stand(A.stand, 54, 60, R.bed.cx - 104, ZB + 40);
-stand(A.sink, 56, 80, R.bath.cx - 60, ZB + 38);
-stand(A.toilet, 52, 64, R.bath.cx + 20, ZB + 40);
-stand(A.shower, 60, 104, R.bath.cx + 96, ZB + 24);
-stand(A.chair, 50, 46, R.bath.cx + 94, ZB + 60);
-stand(A.tv, 110, 86, R.liv.cx - 70, ZB + 36);
-stand(A.sofa, 150, 72, R.liv.cx + 50, ZB + 70);
-stand(A.plant, 38, 76, R.liv.cx + 118, ZB + 40);
-stand(A.table, 90, 48, R.liv.cx - 6, 30);
-stand(A.counter, 170, 100, R.kit.cx + 6, ZB + 34);
-stand(A.fridge, 58, 132, R.kit.cx + 104, ZB + 50);
+tag(stand(A.bed, 170, 92, R.bed.cx + 30, ZB + 52), 'bed');
+tag(stand(A.stand, 54, 60, R.bed.cx - 104, ZB + 40), 'stand');
+tag(stand(A.sink, 56, 80, R.bath.cx - 60, ZB + 38), 'sink');
+tag(stand(A.toilet, 52, 64, R.bath.cx + 20, ZB + 40), 'toilet');
+tag(stand(A.shower, 60, 104, R.bath.cx + 96, ZB + 24), 'shower');
+tag(stand(A.chair, 50, 46, R.bath.cx + 94, ZB + 60), 'chair');
+tag(stand(A.tv, 110, 86, R.liv.cx - 70, ZB + 36), 'tv');
+tag(stand(A.sofa, 150, 72, R.liv.cx + 50, ZB + 70), 'sofa');
+tag(stand(A.plant, 38, 76, R.liv.cx + 118, ZB + 40), 'plant');
+tag(stand(A.table, 90, 48, R.liv.cx - 6, 30), 'table');
+tag(stand(A.counter, 170, 100, R.kit.cx + 6, ZB + 34), 'counter');
+tag(stand(A.fridge, 58, 132, R.kit.cx + 104, ZB + 50), 'fridge');
 const catEl = stand(A.cat, 54, 66, R.bed.cx + 74, ZB + 70, 'actor');
 
 // actors
@@ -259,6 +277,7 @@ const ag = stand(A.ag_happy, 88, 112, R.liv.cx - 40, 40, 'actor');
 const hero = stand(A.hero0, 78, 98, R.liv.cx + 60, 70, 'actor');
 const aunt = stand(A.aunt, 74, 92, R.liv.cx + 110, 60, 'actor'); aunt.style.opacity = 0;
 const carer = stand(A.carer, 74, 92, 760, 60, 'actor'); carer.style.opacity = 0;
+tag(ag, 'ag'); tag(catEl, 'cat');
 for (const a of [ag, hero, carer, aunt]) { const e = document.createElement('div'); e.className = 'emote'; a.appendChild(e); a._em = e; }
 const SPOT = {
   bed: {hero: [R.bed.cx - 40, 60], ag: [R.bed.cx - 110, 50]},
@@ -284,14 +303,16 @@ function resize() {
 }
 new ResizeObserver(resize).observe(stage);
 let drag = null;
-stage.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; drag = {x: e.clientX, y: e.clientY, yaw, pitch}; stage.classList.add('drag'); cam.classList.add('nodelay'); stage.setPointerCapture(e.pointerId); });
+let suppressClick = false;
+stage.addEventListener('pointerdown', e => { if (e.target.closest('button,.act')) return; drag = {x: e.clientX, y: e.clientY, yaw, pitch, id: e.pointerId, on: false}; });
 stage.addEventListener('pointermove', e => {
   if (!drag) return;
+  if (!drag.on) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return; drag.on = true; stage.classList.add('drag'); cam.classList.add('nodelay'); stage.setPointerCapture(drag.id); }
   yaw = Math.max(-40, Math.min(40, drag.yaw + (e.clientX - drag.x) * 0.15));
   pitch = Math.max(-32, Math.min(2, drag.pitch - (e.clientY - drag.y) * 0.12));
   camApply();
 });
-const end = () => { drag = null; stage.classList.remove('drag'); cam.classList.remove('nodelay'); };
+const end = () => { if (drag && drag.on) suppressClick = true; drag = null; stage.classList.remove('drag'); cam.classList.remove('nodelay'); };
 stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
 stage.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(-300, Math.min(520, zoom - e.deltaY * 0.6)); camApply(); }, {passive: false});
 $('#zin').onclick = () => { zoom = Math.min(520, zoom + 140); camApply(); };
@@ -383,7 +404,7 @@ function setAgong(expr) {
 function tray() {
   $('#slots').innerHTML = S.plan.map((k, i) => {
     if (k === 'clinic2') return `<button class="slot filled" data-i="${i}" style="background:var(--care)" aria-label="${SLOTS[i]}：回診"><b>${SLOTS[i]}</b><span class="ic">${A.ic_care}</span>（回診中）</button>`;
-    if (!k) return `<button class="slot" data-i="${i}" aria-label="${SLOTS[i]}，空"><b>${SLOTS[i]}</b>點下方卡片放進來</button>`;
+    if (!k) return `<button class="slot" data-i="${i}" aria-label="${SLOTS[i]}，空"><b>${SLOTS[i]}</b>${S.mode === 'walk' ? '走去做事' : '點下方卡片放進來'}</button>`;
     const c = CARDS[k];
     return `<button class="slot filled" data-i="${i}" style="background:${KCOL[c.kind]}" aria-label="${SLOTS[i]}：${c.name}，點一下拿掉"><b>${SLOTS[i]}</b><span class="ic">${A[c.emo]}</span>${c.name}</button>`;
   }).join('');
@@ -528,7 +549,9 @@ async function night(sick = false) {
     S.wokeLast = false;
     if (Math.random() < wakeP) {
       S.wokeLast = true;
-      emote(ag, '!'); await wait(700); move(hero, SPOT.bed.hero[0], SPOT.bed.hero[1]); await wait(1200);
+      emote(ag, '!', 2500); await wait(700);
+      if (S.mode === 'walk') { tip('半夜，阿公在叫你！走去他的房間'); idleCam(); await new Promise(r => arriveRes = {room: 'bed', r}); tip(''); emote(ag, '!'); await wait(600); }
+      else { move(hero, SPOT.bed.hero[0], SPOT.bed.hero[1]); await wait(1200); }
       S.energy = Math.max(0, S.energy - 1); S.stats.wake++;
       lines.push('半夜三點，阿公叫我。他想上廁所，又不想吵醒我。');
       toast([['電量 −1', '#D9534F']]);
@@ -573,6 +596,7 @@ function nextDay(sick) {
   light(0); setAgong(); move(ag, SPOT.liv.ag[0], SPOT.liv.ag[1]); move(hero, SPOT.liv.hero[0], SPOT.liv.hero[1]);
   hud(-1);
   if (S.sick) return sickDay();
+  if (S.mode === 'walk') return runDayWalk();
   $('#dayS').textContent = '排好今天的行程';
   tray();
 }
@@ -717,10 +741,106 @@ function ending() {
   $('#again').onclick = () => location.reload();
 }
 
+/* ---------- walk mode ---------- */
+S.mode = 'card';
+const INTER = {
+  bed: {name: '阿公的床', cards: ['rehab']}, stand: {name: '藥盒', cards: ['rehab'], say: '藥盒裡分好了一週的藥。'},
+  sink: {name: '浴室', cards: ['bath']}, toilet: {name: '浴室', cards: ['bath']}, shower: {name: '浴室', cards: ['bath']}, chair: {name: '洗澡椅', cards: ['bath']},
+  tv: {name: '電視', cards: ['tv']}, sofa: {name: '沙發', cards: ['nap']}, plant: {name: '盆栽', cards: [], say: '阿公以前每天都會澆水。'},
+  table: {name: '桌上的手機', cards: ['online', 'call', 'carer']},
+  counter: {name: '廚房', cards: ['meal']}, fridge: {name: '冰箱', cards: ['meal'], fridge: true},
+  door: {name: '大門', cards: ['work', 'market']},
+  cat: {name: '麻糬', cards: [], cat: true},
+  ag: {name: '阿公', cards: ['rehab', 'tv', 'bath', 'meal'], chat: true},
+};
+const roomAt = x => (ROOMS.find(r => Math.abs(x - r.cx) <= W / 2) || R.liv).id;
+const tip = t => { $('#wtip').textContent = t; $('#wtip').style.display = t ? 'block' : 'none'; };
+let actRes = null, arriveRes = null, walking = false, chatDay = 0;
+function idleCam() { fx = hero._p.x * 0.8; zoom = 300; camApply(); }
+async function walkTo(x, z) {
+  x = Math.max(-W * 2 + 24, Math.min(W * 2 - 24, x)); z = Math.max(ZB + 40, Math.min(DEP / 2 - 8, z));
+  const p = hero._p, d = Math.hypot(x - p.x, z - p.z);
+  if (d > 4) {
+    const spd = 300 * (S.energy >= 3 ? 1 : S.energy === 2 ? 0.7 : 0.5), t = Math.max(0.3, d / spd);
+    hero.firstElementChild.style.scale = x < p.x ? '-1 1' : '1 1';
+    hero.style.transition = `transform ${t}s linear, opacity .6s`;
+    hero.classList.add('walking'); walking = true;
+    move(hero, x, z); fx = x * 0.8; zoom = 300; camApply();
+    await wait(t * 1000);
+    hero.classList.remove('walking'); hero.style.transition = ''; walking = false;
+    if (S.energy <= 2 && Math.random() < 0.4) emote(hero, '…', 900);
+  }
+  if (arriveRes && roomAt(hero._p.x) === arriveRes.room) { const r = arriveRes.r; arriveRes = null; r(); return false; }
+  return true;
+}
+function openAct(k) {
+  const it = INTER[k], h = hand();
+  if (it.cat) { toast([['麻糬呼嚕呼嚕', '#E08E2B']]); return; }
+  const btns = it.cards.filter(c => h.includes(c)).map(c => { const cd = CARDS[c]; return `<button data-c="${c}" style="border-left-color:${KCOL[cd.kind]}"><b>${cd.name}</b><small>${cardDesc(c)}</small></button>`; });
+  if (it.chat) btns.unshift('<button data-f="chat"><b>和阿公聊天</b><small>不佔時段</small></button>');
+  if (it.fridge) btns.unshift('<button data-f="fridge"><b>看冰箱行事曆</b><small>不佔時段</small></button>');
+  if (!btns.length) { if (it.say) toast([[it.say, '#4A5D72']]); return; }
+  $('#act').innerHTML = `<div class="at">${it.name}</div>${btns.join('')}<button data-f="x" class="x"><b>算了</b></button>`;
+  $('#act').classList.add('open');
+}
+$('#act').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  $('#act').classList.remove('open');
+  if (b.dataset.f === 'fridge') return openFridge();
+  if (b.dataset.f === 'chat') return chat();
+  if (b.dataset.c && actRes) { const r = actRes; actRes = null; r(b.dataset.c); }
+});
+const CHAT = {good: ['「今仔日日頭真好，等一下推我去門口坐。」', '「你看，我的手今仔日較會出力。」', '「麻糬閣咧睏，伊比我閣較好命。」'], normal: ['「電視彼個主持人，講話足大聲。」', '「你今仔日食飽未？」', '「冰箱內底的水果，你提去食。」'], tired: ['「……我無想欲講話。」', '「腳足痠，你莫管我。」', '「我是毋是足了錢……」']};
+function chat() {
+  const lines = CHAT[S.mood], say = lines[Math.floor(Math.random() * lines.length)];
+  const fc = S.mood === 'tired' ? 'blank' : S.mood === 'good' ? 'happy' : 'normal';
+  $('#evbox').innerHTML = `<div class="ev"><div class="pt">${A['face_' + fc]}</div><div><div class="who">阿公</div><p class="say">${say}</p><div class="note">（台語配音・繁中字幕；聊天不佔時段）</div></div></div><div class="choices"><button data-r="1">坐下來，陪他多聊幾句</button><button data-r="0">「嗯，我等一下再來。」</button></div>`;
+  $('#evm').classList.add('open');
+  $('#evbox').querySelector('.choices').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $('#evm').classList.remove('open');
+    if (b.dataset.r === '1') { emote(ag, 'ic_care'); if (chatDay !== S.day) { chatDay = S.day; S.diary.push(S.mood === 'tired' ? '阿公今天不太想說話，我就坐在旁邊陪他。' : '跟阿公聊了一下，他講起年輕時做木工的事。'); } }
+  };
+}
+stage.addEventListener('click', async e => {
+  if (suppressClick) { suppressClick = false; return; }
+  if (S.mode !== 'walk' || walking || !(actRes || arriveRes)) return;
+  if (e.target.closest('button,.act')) return;
+  $('#act').classList.remove('open');
+  const it = e.target.closest('[data-int]');
+  if (it) {
+    const k = it.dataset.int;
+    const p = it._p ? {x: it._p.x + (k === 'ag' ? 64 : 0), z: it._p.z + (k === 'ag' ? 14 : 36)} : {x: +it.dataset.x, z: ZB + 50};
+    if (await walkTo(p.x, p.z) && actRes) openAct(k);
+  } else if (e.target.classList.contains('floor')) {
+    walkTo(+e.target.dataset.cx - W / 2 + e.offsetX, e.offsetY - DEP / 2);
+  }
+});
+async function runDayWalk() {
+  S.running = true; tray();
+  $('#dayS').textContent = '自己走去做事';
+  for (let i = 0; i < 4; i++) {
+    hud(i); light(i);
+    const k0 = S.plan[i];
+    if (k0 === 'clinic') await runCard('clinic', i);
+    else if (k0 !== 'clinic2') {
+      tip(`${SLOTS[i]}：點地板走路，點阿公或家具做事`); idleCam();
+      const k = await new Promise(r => actRes = r);
+      tip(''); S.plan[i] = k; tray();
+      await runCard(k, i);
+    }
+    if (S.energy <= 0) { await collapse(); return; }
+    if (i === 1) await eventFor(S.day);
+    if (S.energy <= 0) { await collapse(); return; }
+  }
+  await night();
+}
+
 /* ---------- start ---------- */
 $('#introAg').innerHTML = A.ag_happy; $('#introHero').innerHTML = A.hero0; $('#introCat').innerHTML = A.cat;
 $('#go').onclick = () => runDay();
 $('#start').onclick = () => { $('#intro').classList.remove('open'); };
+$('#startWalk').onclick = () => { $('#intro').classList.remove('open'); S.mode = 'walk'; document.body.classList.add('walkmode'); $('#hint').textContent = '點地板走路・點阿公或家具互動・拖曳轉動'; runDayWalk(); };
 light(0); resize(); camApply(); hud(-1); tray();
 }
 </script>
