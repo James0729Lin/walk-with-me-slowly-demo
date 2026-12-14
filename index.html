@@ -105,6 +105,25 @@ h3{font-size:16px}
 .walkmode .hand,.walkmode #go{display:none}
 .walkmode .tray{grid-template-columns:auto}
 [data-int]{cursor:pointer}
+/* goals */
+.wbar{display:flex;gap:2px;align-items:center}
+.wbar i{width:11px;height:14px;border-radius:3px;background:#EEF3F8;position:relative}
+.wbar i.on{background:#7BB662}.wbar i.half{background:linear-gradient(90deg,#7BB662 50%,#EEF3F8 50%)}
+.wbar i.goal{box-shadow:0 0 0 2px #E07A6E}
+.wbar em{font-style:normal;font-size:11px;font-weight:900;color:#E07A6E;margin-left:4px}
+#wishT{font-size:11px;font-weight:700;color:#B07A12;max-width:150px}
+#wishT.done{color:#3E9C6B}
+.card.wish{box-shadow:0 0 0 3px #F2A541,0 4px 0 3px rgba(0,0,0,.1)}
+.wchip{display:inline-block;font-size:10px;font-weight:900;padding:1px 6px;border-radius:999px;background:#F2A541;color:#fff;margin-top:2px}
+.album{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;margin:12px 0}
+.photo{background:#fff;padding:8px 8px 10px;border-radius:6px;box-shadow:0 2px 0 rgba(0,0,0,.12),0 0 0 1px #E8DFC8;rotate:var(--r,0deg)}
+.photo .pic{height:84px;border-radius:3px;background:linear-gradient(135deg,#E9D3A8,#C9A877);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.photo .pic svg{height:78px;width:auto;filter:sepia(.7)}
+.photo b{display:block;font-size:13px;margin-top:6px}.photo small{display:block;font-size:11px;color:#7D6B55;line-height:1.45}
+.photo.lock .pic{background:#EEF3F8;color:#9AA6B2;font-size:28px;font-weight:900}
+.photo.lock b{color:#9AA6B2}
+.photo.new{animation:pop .5s}
+@keyframes pop{from{scale:.6}}
 /* modals */
 .modal{position:fixed;inset:0;background:rgba(29,43,58,.5);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
 .modal.open{display:flex}
@@ -147,7 +166,9 @@ h2{margin:0 0 6px;font-size:28px;line-height:1.15;font-weight:900}
     <div class="meter"><small>阿公的笑臉</small><div class="faces" id="faces"></div></div>
     <div class="meter"><small>你的電量</small><div class="batt" id="batt"></div></div>
     <div class="meter wallet"><small>錢包</small><b id="wallet">足夠</b></div>
-    <div class="meter"><small>阿公今天</small><b id="moodT" style="font-size:14px">普通</b></div>
+    <div class="meter"><small>阿公今天</small><b id="moodT" style="font-size:14px">普通</b><span id="wishT"></span></div>
+    <div class="meter"><small>阿公的心願・走到公園</small><div class="wbar" id="wbar"></div></div>
+    <button class="hudbtn" id="albumBtn" aria-label="打開回憶相簿">回憶相簿 <b id="albumN">0/10</b></button>
     <div class="sp"></div>
     <button class="hudbtn" id="fridgeBtn" aria-label="打開冰箱行事曆"><span>冰箱行事曆</span><span class="sup" id="sup"></span></button>
     <div class="meter"><small>居服員</small><b id="helpT" style="font-size:14px">還沒申請</b></div>
@@ -181,6 +202,8 @@ h2{margin:0 0 6px;font-size:28px;line-height:1.15;font-weight:900}
 <div class="modal" id="dim"><div class="box" id="dibox"></div></div>
 <div class="modal" id="endm"><div class="box" id="endbox"></div></div>
 <div class="modal" id="frm"><div class="box" id="frbox"></div></div>
+<div class="modal" id="alm"><div class="box" id="albox"></div></div>
+<div class="modal" id="wishm"><div class="box" id="wishbox"></div></div>
 
 <script>
 {
@@ -326,7 +349,7 @@ function focus(room) {
 
 /* ---------- game state ---------- */
 const SLOTS = ['早上', '中午', '下午', '晚上'];
-const S = {day: 1, energy: 5, smile: 3, money: 4, trust: 2, safety: 2, help: 'none', helpDay: 0, flags: {}, plan: [null, null, null, null], running: false, sick: false, diary: [], stats: {care: 0, work: 0, rest: 0, help: 0, wake: 0, sick: 0, shop: 0, clinic: 0, out: 0}, mood: 'normal', sup: {diaper: 3, med: 10, food: 3}, delivery: 0, reg: null, busFull: 0, chapter: 1, wokeLast: false};
+const S = {day: 1, energy: 5, smile: 3, money: 4, trust: 2, safety: 2, help: 'none', helpDay: 0, flags: {}, plan: [null, null, null, null], running: false, sick: false, diary: [], stats: {care: 0, work: 0, rest: 0, help: 0, wake: 0, sick: 0, shop: 0, clinic: 0, out: 0}, mood: 'normal', sup: {diaper: 3, med: 10, food: 3}, delivery: 0, reg: null, busFull: 0, chapter: 1, wokeLast: false, walk: 4, noRehab: 0, rehabToday: false, wish: null, wishDone: false, album: [], mile: {}};
 const CARDS = {
   rehab: {name: '陪阿公復健', kind: 'care', room: 'bed', e: -1, smile: 1, safety: 1, with: true, emo: 'ic_care', line: '陪阿公在床邊練習站起來，他咬著牙撐了十秒。'},
   meal: {name: '備餐、陪吃飯', kind: 'care', room: 'kit', e: -1, smile: 1, with: true, emo: 'ic_care', line: '煮了稀飯，阿公吃了大半碗。'},
@@ -374,6 +397,71 @@ function rollMood() {
   if (S.mood === 'tired') S.diary.push('<span class="soft">' + ['阿公說傷口在痛，今天沒什麼力氣。', '阿公昨晚沒睡好，一直打瞌睡。', '阿公今天話很少，好像心情不太好。'][Math.floor(Math.random() * 3)] + '</span>');
   if (S.mood === 'good') S.diary.push('<span class="soft">早上阿公精神很好，還哼了歌。</span>');
 }
+/* ---------- goals: 阿公的心願 + 小願望 + 相簿 ---------- */
+const GOAL = 8, WMAX = 10; // cells; S.walk counts half-cells (2 = one cell)
+const cells = () => Math.floor(S.walk / 2);
+const MILES = {8: '阿公扶著床邊，自己站了十秒。他說：「你看，我會站啊。」', 12: '阿公扶著助行器，從房間走到客廳。麻糬一路跟著他。', 16: '阿公說：「明仔載，我欲家己行去公園。」'};
+const WISHES = [
+  {k: 'fish', t: '想吃虱目魚粥', card: 'meal', yr: '1966', pt: '金門當兵', st: '在金門當兵兩年，最想的是阿母煮的虱目魚粥。'},
+  {k: 'puppet', t: '想看布袋戲', card: 'tv', yr: '1974', pt: '廟口的布袋戲', st: '在廟口看布袋戲，認識了阿嬤。他說是阿嬤先偷看他。'},
+  {k: 'bath', t: '想洗一個熱水澡', card: 'bath', yr: '1971', pt: '學徒的冬天', st: '當木工學徒，冬天沒有熱水，師傅娘燒了一桶水給他。'},
+  {k: 'stand', t: '想練習站起來', card: 'rehab', yr: '1983', pt: '第一台野狼', st: '買了第一台機車，載全家去海邊兜風。所以他一直想要回鑰匙。'},
+  {k: 'bawan', t: '想吃市場的肉圓', card: 'market', yr: '1979', pt: '大姑出生那天', st: '大姑出生那天，他在產房外面一口氣吃了三顆肉圓。'},
+  {k: 'office', t: '想聽你講公司的事', card: 'work', yr: '1990', pt: '自己的木工行', st: '四十五歲開了自己的木工行，招牌是他自己刻的。'},
+  {k: 'nap', t: '叫你也去睡個午覺', card: 'nap', yr: '2008', pt: '醫院的折疊床', st: '阿嬤住院那年，他每天睡在醫院的折疊床上，從沒喊累。'},
+  {k: 'song', t: '想聽台語老歌', card: 'tv', yr: '1988', pt: '社區卡拉OK', st: '里民卡拉OK比賽拿了第二名，獎品是一台電鍋，用到現在。'},
+  {k: 'egg', t: '想吃菜脯蛋', card: 'meal', yr: '1995', pt: '全家的年夜飯', st: '阿嬤的菜脯蛋，每年年夜飯都是他先夾第一塊。'},
+];
+const ENDPH = {full: {yr: '2026', pt: '走到公園了', st: '他推著助行器，一步一步走到巷口。老朋友們站起來拍手。'}, mid: {yr: '2026', pt: '在棋盤旁站起來', st: '坐輪椅去公園。看到老張下錯一步，他自己站起來指給他看。'}, low: {yr: '2026', pt: '把公園搬回家', st: '請老張來家裡，在客廳擺了棋盤。阿公贏了，笑得很大聲。'}};
+function pickWish() {
+  const left = WISHES.filter(w => !S.album.includes(w.k) && w.k !== (S.wish && S.wish.k));
+  const pool = left.length ? left : WISHES;
+  S.wish = pool[Math.floor(Math.random() * pool.length)]; S.wishDone = false;
+  S.diary.push(`<span class="soft">早上阿公說：「${S.wish.t.replace('叫你也去睡個午覺', '你嘛去睏一下')}。」</span>`);
+}
+function wishCheck(k) {
+  if (!S.wish || S.wishDone || S.wish.card !== k) return;
+  S.wishDone = true;
+  const isNew = !S.album.includes(S.wish.k);
+  if (isNew) S.album.push(S.wish.k);
+  S.smile = Math.min(4, S.smile + 1);
+  setTimeout(() => toast([['完成小願望！', '#E08E2B'], ['笑臉 +1', '#E08E2B'], [isNew ? `翻開一張舊照片：${S.wish.pt}` : '（這張照片已經有了）', '#3E7CB1']]), 1100);
+  S.diary.push(`<span class="mem">阿公的小願望「${S.wish.t}」實現了。${isNew ? `他講起 ${S.wish.yr} 年的事：${S.wish.st}` : ''}</span>`);
+}
+function walkGain(v) {
+  if (!v) return null;
+  const before = S.walk;
+  S.walk = Math.max(0, Math.min(WMAX * 2, S.walk + v));
+  for (const m of Object.keys(MILES)) if (before < m && S.walk >= m && !S.mile[m]) { S.mile[m] = 1; S.diary.push(`<span class="mem">里程碑：${MILES[m]}</span>`); setTimeout(() => toast([['阿公的心願・里程碑！', '#E07A6E'], [MILES[m].slice(0, 16) + '…', '#4A5D72']]), 1300); }
+  return S.walk - before;
+}
+function renderGoal() {
+  $('#wbar').innerHTML = Array.from({length: WMAX}, (_, i) => `<i class="${i < cells() ? 'on' : i < S.walk / 2 ? 'on half' : ''} ${i === GOAL - 1 ? 'goal' : ''}"></i>`).join('') + `<em>${cells()}/${GOAL}</em>`;
+  $('#albumN').textContent = `${S.album.length}/10`;
+  const w = $('#wishT');
+  w.textContent = S.wish ? (S.wishDone ? `✓ 小願望完成` : `小願望：${S.wish.t}`) : '';
+  w.className = S.wishDone ? 'done' : '';
+}
+function photoHtml(p, lock, cls = '') {
+  const r = ((p.yr.charCodeAt(3) % 5) - 2) * 1.2;
+  return lock ? `<div class="photo lock" style="--r:${r}deg"><div class="pic">?</div><b>還沒翻開</b><small>完成阿公的小願望</small></div>`
+    : `<div class="photo ${cls}" style="--r:${r}deg"><div class="pic">${A[p.img || 'ag_happy']}</div><b>${p.yr}・${p.pt}</b><small>${p.st}</small></div>`;
+}
+function openAlbum(endKey) {
+  const shots = WISHES.map(w => photoHtml(w, !S.album.includes(w.k)));
+  shots.push(endKey ? photoHtml({...ENDPH[endKey], img: endKey === 'low' ? 'ag_happy' : 'ag_happy'}, false, 'new') : '<div class="photo lock"><div class="pic">?</div><b>最後一張</b><small>第 14 天之後</small></div>');
+  $('#albox').innerHTML = `<h2>阿公的回憶相簿</h2><p class="lead">完成阿公每天早上說的小願望，他就會講一段以前的事。</p><div class="album">${shots.join('')}</div><div class="row"><button class="btn alt" id="alClose">闔上相簿</button></div>`;
+  $('#alm').classList.add('open');
+  $('#alClose').onclick = () => $('#alm').classList.remove('open');
+}
+$('#albumBtn').onclick = () => openAlbum();
+function showWishIntro(go) {
+  $('#wishbox').innerHTML = `<span class="tag">阿公的心願</span><div class="ev" style="margin-top:10px"><div class="pt">${A.face_happy}</div><div><div class="who">阿公</div><p class="say">「等我腳好了，我想欲家己行去巷口公園，看老朋友捒棋。」</p></div></div>
+  <ul style="margin:10px 0;padding-left:20px;line-height:1.7"><li><b>14 天內把「腳力」練到 ${GOAL} 格</b>（現在 2 格），就能陪他走到公園。</li><li>陪他復健會進步，他精神好的日子進步更多；<b>連續兩天沒練會退一格</b>。</li><li>每天早上他會說一個<b>小願望</b>（畫面上的橘色框卡片）。完成了，相簿就多一張他年輕時的照片。</li><li>做不到也沒關係，結局都會有一個溫暖的版本。</li></ul>
+  <div class="row"><button class="btn" id="wishGo">好，我們慢慢來</button></div>`;
+  $('#wishm').classList.add('open');
+  $('#wishGo').onclick = () => { $('#wishm').classList.remove('open'); go(); };
+}
 function walletState() { return S.money >= 4 ? ['足夠', '#3E9C6B'] : S.money >= 2 ? ['吃緊', '#E0A526'] : ['告急', '#D9534F']; }
 function helpText() { return {none: '還沒申請', applied: `申請中・還要 ${Math.max(0, S.helpDay - S.day)} 天`, trial: '磨合期', ready: '已上手'}[S.help]; }
 
@@ -389,6 +477,7 @@ function hud(curSlot = -1) {
   $('#wallet').textContent = wt; $('#wallet').style.color = wc;
   $('#helpT').textContent = helpText();
   renderSup();
+  renderGoal();
   setHero();
   setAgong();
   document.querySelectorAll('.calnum').forEach(n => n.textContent = S.day);
@@ -411,7 +500,8 @@ function tray() {
   $('#hand').innerHTML = hand().map(k => {
     const c = CARDS[k];
     const chip = k === 'carer' ? `<span class="chip">${S.help === 'trial' ? '磨合期' : '已上手'}</span>` : '';
-    return `<button class="card" data-k="${k}" ${S.running || !S.plan.includes(null) ? 'disabled' : ''}><div class="top" style="background:${KCOL[c.kind]}"><span class="ic">${A[c.emo]}</span>${KNAME[c.kind]}</div><div class="bd"><b>${c.name}</b><small>${cardDesc(k)}</small>${chip}</div></button>`;
+    const wsh = S.wish && !S.wishDone && S.wish.card === k;
+    return `<button class="card${wsh ? ' wish' : ''}" data-k="${k}" ${S.running || !S.plan.includes(null) ? 'disabled' : ''}><div class="top" style="background:${KCOL[c.kind]}"><span class="ic">${A[c.emo]}</span>${KNAME[c.kind]}</div><div class="bd"><b>${c.name}</b><small>${cardDesc(k)}</small>${chip}${wsh ? '<span class="wchip">阿公的小願望</span>' : ''}</div></button>`;
   }).join('');
   $('#go').disabled = S.running || S.plan.includes(null);
   const free = S.plan.filter(x => !x).length;
@@ -454,6 +544,7 @@ function apply(fx) {
   add('smile', fx.smile, '笑臉', '#E08E2B', '#7D8794');
   add('money', fx.money, '錢包', '#3E9C6B', '#D9534F');
   S.trust += fx.trust || 0; S.safety += fx.safety || 0;
+  if (fx.walk > 0) S.rehabToday = true; const wg = walkGain(fx.walk); if (wg) out.push([wg > 1 ? '腳力大進步' : wg > 0 ? '腳力進步一點' : '腳力退步', wg > 0 ? '#5E9B45' : '#D9534F']);
   S.energy = Math.max(0, Math.min(5, S.energy)); S.smile = Math.max(0, Math.min(4, S.smile)); S.money = Math.max(0, Math.min(8, S.money));
   if (out.length) toast(out);
 }
@@ -462,14 +553,14 @@ async function runCard(k, i) {
   hud(i); light(i);
   const room = c.room;
   let fx = {e: c.e, smile: c.smile, money: c.money, trust: c.trust, safety: c.safety};
-  let line = c.line;
+  let line = c.line, ok = true;
   if (k === 'clinic') return runClinic();
   if (k === 'market') { S.sup.diaper = 4; S.sup.food = 4; S.stats.shop++; }
   if (k === 'online') { S.delivery = S.day + 2; S.stats.shop++; }
-  if (k === 'meal' && S.sup.food <= 0) { fx.money = -1; fx.smile = 0; line = '冰箱空了，只好叫外送。阿公嫌便當太鹹，吃沒幾口。'; }
+  if (k === 'meal' && S.sup.food <= 0) { ok = false; fx.money = -1; fx.smile = 0; line = '冰箱空了，只好叫外送。阿公嫌便當太鹹，吃沒幾口。'; }
   if ((k === 'rehab' || k === 'bath') && S.mood !== 'normal') {
     if (S.mood === 'good') { fx.smile = (fx.smile || 0) + 1; line += '今天他精神很好，還多撐了一下。'; }
-    else if (Math.random() < 0.5) { fx = {e: 0}; line = k === 'rehab' ? '阿公說今天不想動。我們只坐在床邊聊了一下。' : '阿公說今天不想洗，明天再說。我沒有勉強他。'; }
+    else if (Math.random() < 0.5) { ok = false; fx = {e: 0}; line = k === 'rehab' ? '阿公說今天不想動。我們只坐在床邊聊了一下。' : '阿公說今天不想洗，明天再說。我沒有勉強他。'; }
     else { fx.smile = 0; line += '他很沒力氣，做到一半就停了。'; }
   }
   if (k === 'call') { S.help = 'applied'; S.helpDay = S.day + 2; }
@@ -496,9 +587,11 @@ async function runCard(k, i) {
     await wait(1500);
     if (room === 'out') { move(hero, SPOT.liv.hero[0], SPOT.liv.hero[1]); await wait(300); hero.style.opacity = 1; }
   }
+  if (k === 'rehab' && ok) { fx.walk = S.mood === 'good' ? 2 : 1; S.rehabToday = true; }
   apply(fx);
   S.stats[c.kind === 'tv' ? 'care' : c.kind]++;
   S.diary.push(line);
+  if (ok) wishCheck(k);
   hud(i);
   await wait(700);
   focus(null);
@@ -584,6 +677,8 @@ function showDiary(extra, sick) {
 }
 function nextDay(sick) {
   if (S.day >= 14) return ending();
+  if (S.rehabToday) S.noRehab = 0; else if (++S.noRehab >= 2) { S.noRehab = 0; if (S.walk > 0) { walkGain(-2); S.diary.push('<span class="soft">兩天沒練，阿公說腳又變僵了。（腳力 −1）</span>'); } }
+  S.rehabToday = false;
   S.day++;
   S.energy = sick ? 3 : Math.min(5, S.energy + 2);
   if (S.help === 'applied' && S.day >= S.helpDay) { S.help = 'trial'; S.trialEnd = S.day + 2; }
@@ -591,7 +686,7 @@ function nextDay(sick) {
   S.diary = []; S.plan = [null, null, null, null]; S.running = false;
   if (S.day === 8) S.chapter = 2;
   if (S.delivery && S.day >= S.delivery) { S.sup.diaper = 5; S.sup.food = 5; S.delivery = 0; S.diary.push('網購的尿布跟食材到了，門口堆了好幾箱。'); }
-  rollMood();
+  rollMood(); pickWish();
   if (S.reg && S.reg.day === S.day) { S.plan[0] = 'clinic'; S.plan[1] = 'clinic2'; }
   light(0); setAgong(); move(ag, SPOT.liv.ag[0], SPOT.liv.ag[1]); move(hero, SPOT.liv.hero[0], SPOT.liv.hero[1]);
   hud(-1);
@@ -645,7 +740,7 @@ const EV = {
     {t: '下班後推他去巷口繞一圈', s: '電量 −1，笑臉 +1', fx: {e: -1, smile: 1}, d: '下班後天都黑了，我還是推他去巷口繞了一圈。他說路燈很亮。'},
     {t: '「對不起，下次一定。」', s: '', fx: {}, d: '我又說了一次「下次」。他點點頭，沒有看我。'}]})
     : S.flags.walk ? ({who: '阿公', face: 'happy', say: '「今天要去公園，對不對？你上次答應我的。」', note: '故事記憶：第 1 天的承諾。', ch: [
-    {t: '推輪椅去公園', s: '電量 −1，笑臉 +2', fx: {e: -1, smile: 2}, done: true, d: '我們去了公園。他看著打太極的阿伯們，說等腳好了也要去。'}]})
+    {t: '推輪椅去公園', s: '電量 −1，笑臉 +2，先去看看目標', fx: {e: -1, smile: 2}, done: true, d: '我們去了公園。他盯著樹下下棋的老朋友，說：「等我會行，我欲家己行來。」'}]})
     : ({who: '阿公', face: 'normal', say: '「天氣這麼好，我想去外面曬太陽。」', note: '', ch: [
     {t: '推他到門口曬太陽', s: '笑臉 +1', fx: {smile: 1}, d: '推阿公到門口曬太陽。麻糬也跟出來，躺在他腳邊。'}]}),
   8: () => ({who: '阿公', face: 'normal', say: `「這包藥仔食了，賰無幾包啊。」藥袋只剩 ${S.sup.med} 天份。`, note: '第二章：回診前要先掛號，還要想好怎麼去醫院。', ch: S.reg ? [
@@ -656,8 +751,8 @@ const EV = {
     {t: '收下，回送一盒水果', s: '食材補一些，錢包 −1', fx: {money: -1}, food: 2, d: '隔壁阿姨送了高麗菜，我回送一盒水果。阿公說她年輕時常來家裡泡茶。'},
     {t: '收下，說聲多謝', s: '食材補一些', fx: {}, food: 2, d: '收下隔壁阿姨的高麗菜。原來鄰居一直有在關心。'}]}),
   10: () => ({who: '阿公', face: 'happy', say: '「今仔日腳較有力，我想欲試看覓，無坐輪椅行幾步仔。」', note: S.mood === 'tired' ? '可是他今天看起來沒什麼力氣……' : '', ch: [
-    {t: '扶著他走五步', s: '電量 −1，笑臉 +2，有點冒險', fx: {e: -1, smile: 2, safety: -1}, d: '我扶著阿公走了五步。他說「我會行啊」，眼眶紅紅的。'},
-    {t: '先在床邊扶著站就好', s: '安全第一，笑臉 +1', fx: {smile: 1, safety: 1}, d: '我們只在床邊練站。他有點失望，但沒有說什麼。'}]}),
+    {t: '扶著他走五步', s: '電量 −1，笑臉 +2，腳力 +，有點冒險', fx: {e: -1, smile: 2, safety: -1, walk: 3}, d: '我扶著阿公走了五步。他說「我會行啊」，眼眶紅紅的。'},
+    {t: '先在床邊扶著站就好', s: '安全第一，笑臉 +1，腳力 +', fx: {smile: 1, safety: 1, walk: 1}, d: '我們只在床邊練站。他有點失望，但沒有說什麼。'}]}),
   11: () => ({who: '藥局老闆', face: null, say: '「成人尿布換包裝，一包漲了五十。要不要試試看另一個牌子？」', note: '', ch: [
     {t: '換便宜的牌子', s: '錢包 +1，可能比較容易漏', fx: {money: 1}, flag: 'cheapDiaper', d: '換了便宜的尿布。希望不要漏。'},
     {t: '照舊用原本的', s: '', fx: {}, d: '還是買原本那個牌子。省這五十，半夜洗床單更累。'}]}),
@@ -729,15 +824,20 @@ function eventFor(day) {
 /* ---------- ending ---------- */
 function ending() {
   const helpLine = {none: '你一直沒有找幫手。很多家庭都是這樣，直到撐不住的那天。', applied: '你申請了居服員，可惜還沒等到她來。', trial: '居服員剛開始磨合，再過幾天就會輕鬆一點。', ready: '居服員已經上手了。你學會了：照顧不必一個人扛。'}[S.help];
-  const memLine = S.flags.walkDone ? '你兌現了第 1 天的承諾，陪他去了公園。' : S.flags.missed ? '你答應過的公園，最後沒能去成。' : '';
-  $('#endbox').innerHTML = `<span class="tag">試玩結束</span><h2>這兩週</h2>
+  const ek = cells() >= GOAL ? 'full' : cells() >= 5 ? 'mid' : 'low';
+  const goalHead = {full: '阿公走到公園了', mid: '差一點點，但他站起來了', low: '把公園搬回家'}[ek];
+  const goalLine = {full: `第 14 天傍晚，阿公推著助行器，一步一步走到巷口公園。腳力 ${cells()}/${GOAL}。`, mid: `腳力 ${cells()}/${GOAL}，還走不了那麼遠。你推輪椅帶他去公園，他在棋盤旁邊自己站了起來。`, low: `腳力 ${cells()}/${GOAL}，腳還沒力氣。你把老張請來家裡，在客廳擺了棋盤。`}[ek];
+  const memLine = ek === 'full' && S.flags.missed ? '答應過的週末沒去成，但最後，他自己走去了。' : S.flags.walkDone ? '你兌現了第 1 天的承諾，陪他去了公園。' : S.flags.missed ? '你答應過的公園，最後沒能去成。' : '';
+  $('#endbox').innerHTML = `<span class="tag">試玩結束</span><h2>${goalHead}</h2>
+    <p style="margin:0 0 8px;font-size:16px">${goalLine}</p>
     <p class="lead">真實的照顧沒有「第 14 天」的結局，它會一直繼續下去。</p>
     <div class="intro-art"><div>${A['ag_' + (S.smile >= 2 ? 'happy' : 'normal')]}</div><div>${A['hero' + Math.max(0, Math.min(4, 5 - S.energy))]}</div></div>
-    <div class="sum"><div><b>${S.stats.care}</b><small>次照顧與陪伴</small></div><div><b>${S.stats.work}</b><small>次上班</small></div><div><b>${S.stats.rest}</b><small>次休息</small></div><div><b>${S.stats.wake}</b><small>次半夜被叫醒</small></div><div><b>${S.stats.sick}</b><small>次病倒</small></div><div><b>${S.stats.shop}</b><small>次採買</small></div><div><b>${S.stats.clinic}</b><small>次陪回診</small></div></div>${S.stats.clinic ? '' : '<p style="margin:0 0 6px;color:#D9534F">這兩週沒能陪阿公回診，藥也斷了幾天。</p>'}
+    <div class="sum"><div><b>${S.album.length}/9</b><small>張回憶照片</small></div><div><b>${S.stats.care}</b><small>次照顧與陪伴</small></div><div><b>${S.stats.work}</b><small>次上班</small></div><div><b>${S.stats.rest}</b><small>次休息</small></div><div><b>${S.stats.wake}</b><small>次半夜被叫醒</small></div><div><b>${S.stats.sick}</b><small>次病倒</small></div><div><b>${S.stats.shop}</b><small>次採買</small></div><div><b>${S.stats.clinic}</b><small>次陪回診</small></div></div>${S.stats.clinic ? '' : '<p style="margin:0 0 6px;color:#D9534F">這兩週沒能陪阿公回診，藥也斷了幾天。</p>'}
     <p style="margin:0 0 6px">${helpLine}</p>${memLine ? `<p style="margin:0 0 6px;color:#3E7CB1">${memLine}</p>` : ''}
     <p style="margin:0;font-size:13px;color:#7D8794">如果你身邊有人正在照顧家人：長照專線 1966，可以從這裡開始。</p>
-    <div class="row"><button class="btn" id="again">再玩一次</button></div>`;
+    <div class="row"><button class="btn alt" id="endAlbum">翻開相簿</button><button class="btn" id="again">再玩一次</button></div>`;
   $('#endm').classList.add('open');
+  $('#endAlbum').onclick = () => openAlbum(ek);
   $('#again').onclick = () => location.reload();
 }
 
@@ -776,7 +876,7 @@ async function walkTo(x, z) {
 function openAct(k) {
   const it = INTER[k], h = hand();
   if (it.cat) { toast([['麻糬呼嚕呼嚕', '#E08E2B']]); return; }
-  const btns = it.cards.filter(c => h.includes(c)).map(c => { const cd = CARDS[c]; return `<button data-c="${c}" style="border-left-color:${KCOL[cd.kind]}"><b>${cd.name}</b><small>${cardDesc(c)}</small></button>`; });
+  const btns = it.cards.filter(c => h.includes(c)).map(c => { const cd = CARDS[c]; const wsh = S.wish && !S.wishDone && S.wish.card === c; return `<button data-c="${c}" style="border-left-color:${KCOL[cd.kind]}"><b>${cd.name}</b><small>${cardDesc(c)}</small>${wsh ? '<span class="wchip">阿公的小願望</span>' : ''}</button>`; });
   if (it.chat) btns.unshift('<button data-f="chat"><b>和阿公聊天</b><small>不佔時段</small></button>');
   if (it.fridge) btns.unshift('<button data-f="fridge"><b>看冰箱行事曆</b><small>不佔時段</small></button>');
   if (!btns.length) { if (it.say) toast([[it.say, '#4A5D72']]); return; }
@@ -839,9 +939,10 @@ async function runDayWalk() {
 /* ---------- start ---------- */
 $('#introAg').innerHTML = A.ag_happy; $('#introHero').innerHTML = A.hero0; $('#introCat').innerHTML = A.cat;
 $('#go').onclick = () => runDay();
-$('#start').onclick = () => { $('#intro').classList.remove('open'); };
-$('#startWalk').onclick = () => { $('#intro').classList.remove('open'); S.mode = 'walk'; document.body.classList.add('walkmode'); $('#hint').textContent = '點地板走路・點阿公或家具互動・拖曳轉動'; runDayWalk(); };
+$('#start').onclick = () => { $('#intro').classList.remove('open'); showWishIntro(() => { pickWish(); hud(-1); tray(); }); };
+$('#startWalk').onclick = () => { $('#intro').classList.remove('open'); S.mode = 'walk'; document.body.classList.add('walkmode'); $('#hint').textContent = '點地板走路・點阿公或家具互動・拖曳轉動'; showWishIntro(() => { pickWish(); runDayWalk(); }); };
 light(0); resize(); camApply(); hud(-1); tray();
+window.__dbg = {S, hand, tray};
 }
 </script>
 </body>
